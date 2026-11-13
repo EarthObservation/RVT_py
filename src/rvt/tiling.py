@@ -33,12 +33,8 @@ from rasterio.io import DatasetWriter
 from rasterio.windows import Window
 
 from rvt.core import Resolution, Visualization
-from rvt.visualization import ShadowHorizon, SkyViewFactor, SlopeAspect
 
 DEFAULT_TILE_SIZE = (4000, 4000)
-
-_MULTI_OUTPUT_CONFIGS = (ShadowHorizon, SkyViewFactor, SlopeAspect)
-
 
 #: A visualization config :func:`compute_tiled` can run: the shared
 #: :class:`rvt.core.Visualization` contract, specialized to configs whose
@@ -138,7 +134,7 @@ def compute_tiled(
         output shape differs from the input), or if ``tile_size`` or
         ``workers`` is not positive.
     """
-    if isinstance(config, _MULTI_OUTPUT_CONFIGS):
+    if any(output.member is not None for output in config.outputs("dem")):
         raise TypeError(
             f"{type(config).__name__} produces multiple outputs; compute_tiled"
             " supports single-image configs only — compute it untiled via its"

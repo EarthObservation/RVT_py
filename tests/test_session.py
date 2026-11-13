@@ -273,6 +273,23 @@ def test_multi_hillshade_8bit_matches_golden(tmp_path: Path) -> None:
     )
 
 
+def test_multi_hillshade_8bit_only_skips_the_float_stack(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fail(*_: object) -> None:
+        raise AssertionError("the float stack is not needed for the 8-bit file")
+
+    monkeypatch.setattr(MultiHillshade, "compute", fail)
+
+    written = Session(
+        DEM_PATH,
+        tasks=[SessionTask(MultiHillshade(), save_float=False, save_8bit=True)],
+        output_directory=tmp_path,
+    ).run()
+
+    assert [path.name for path in written] == [f"{DEM_NAME}_MULTI-HS_D16_H35_8bit.tif"]
+
+
 def test_multi_hillshade_writes_float_stack_and_rgb_8bit(tmp_path: Path) -> None:
     written = Session(
         DEM_PATH,

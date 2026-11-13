@@ -74,9 +74,17 @@ def test_tileable_subclass_cannot_override_eight_bit_image() -> None:
             vertical_exaggeration: float = 1.0
 
             def eight_bit_image(
-                self, image: np.ndarray, dem: np.ndarray, resolution: Resolution
+                self, dem: np.ndarray, resolution: Resolution
             ) -> np.ndarray:
-                return image
+                return dem
+
+
+def test_subclass_must_default_vertical_exaggeration() -> None:
+    with pytest.raises(TypeError, match="vertical_exaggeration"):
+
+        class _NoDefault(Visualization[np.ndarray]):
+            TILEABLE = True
+            vertical_exaggeration: float
 
 
 def test_incomplete_subclass_cannot_be_instantiated() -> None:

@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import warnings
 from dataclasses import dataclass, field
-from typing import ClassVar, Protocol
+from typing import Protocol
 
 import numpy as np
 from numpy.typing import NDArray
@@ -232,8 +232,6 @@ class MultiDirectionalHillshadeRgbSource:
     :param vertical_exaggeration: Factor the DEM heights are multiplied by.
     :param inverts_normalization: Invert the normalized image.
     """
-
-    RGB_AZIMUTHS: ClassVar[tuple[float, float, float]] = MultiHillshade.RGB_AZIMUTHS
 
     sun_elevation: float = 35.0
     vertical_exaggeration: float = 1.0

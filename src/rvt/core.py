@@ -111,9 +111,8 @@ class Visualization[ResultT](ABC):
     config, a typed :class:`~typing.NamedTuple` for a multi-output one.
 
     Then register the new config: export it from ``rvt.visualization``, add it
-    to ``VisualizationConfig`` in :mod:`rvt.session` (and to
-    ``_MULTI_OUTPUT_CONFIGS`` in :mod:`rvt.tiling` if it is multi-output), and
-    add it to ``ALL_CONFIGS`` in ``tests/test_visualization_contract.py``.
+    to ``VisualizationConfig`` in :mod:`rvt.session`, and add it to
+    ``ALL_CONFIGS`` in ``tests/test_visualization_contract.py``.
     """
 
     TILEABLE: ClassVar[bool]
@@ -125,14 +124,20 @@ class Visualization[ResultT](ABC):
 
     def __init_subclass__(cls, **kwargs: object) -> None:
         """
-        Reject a subclass that forgot to declare ``TILEABLE``, or that is
-        tileable while deriving its 8-bit rendering from the DEM.
+        Reject a subclass that forgot to declare ``TILEABLE`` or to give
+        ``vertical_exaggeration`` a default, or that is tileable while
+        deriving its 8-bit rendering from the DEM.
         """
         super().__init_subclass__(**kwargs)
         if not isinstance(getattr(cls, "TILEABLE", None), bool):
             raise TypeError(
                 f"{cls.__name__} must declare TILEABLE: ClassVar[bool] —"
                 " whether its result is independent of the tiling."
+            )
+        if isinstance(getattr(cls, "vertical_exaggeration", None), property):
+            raise TypeError(
+                f"{cls.__name__} must declare vertical_exaggeration with a"
+                " default, e.g. `vertical_exaggeration: float = 1.0`."
             )
         if cls.TILEABLE and cls.eight_bit_image is not Visualization.eight_bit_image:
             raise TypeError(
@@ -153,23 +158,20 @@ class Visualization[ResultT](ABC):
         """Compute the visualization of a DEM."""
 
     def eight_bit_image(
-        self,
-        image: NDArray[np.float32],
-        dem: NDArray[np.float32],
-        resolution: Resolution,
-    ) -> NDArray[np.float32]:
+        self, dem: NDArray[np.float32], resolution: Resolution
+    ) -> NDArray[np.float32] | None:
         """
         Return the float image an output's ``eight_bit_stretch`` is applied
-        to, band by band.
+        to, band by band, or ``None`` to stretch the computed output itself
+        (the default).
 
-        By default that is the computed output itself. Override it for a
-        visualization whose 8-bit rendering is a different image derived from
-        the DEM; such a config must not be ``TILEABLE``, because a tiled run
-        stretches the finished float raster without the DEM at hand.
+        Override it for a visualization whose 8-bit rendering is a different
+        image derived from the DEM; ``compute`` is then skipped when no float
+        output is requested. Such a config must not be ``TILEABLE``, because a
+        tiled run stretches the finished float raster without the DEM at hand.
 
-        :param image: The computed float output (2D, or a band stack).
-        :param dem: The DEM it was computed from.
+        :param dem: 2D float32 DEM with NaN as nodata. Not modified.
         :param resolution: Cell size of the DEM.
-        :returns: The float image to stretch to 8-bit.
+        :returns: The float image to stretch to 8-bit, or ``None``.
         """
-        return image
+        return None

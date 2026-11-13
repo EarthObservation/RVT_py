@@ -111,17 +111,13 @@ class MultiHillshade(Visualization[NDArray[np.float32]]):
         )
 
     def eight_bit_image(
-        self,
-        image: NDArray[np.float32],
-        dem: NDArray[np.float32],
-        resolution: Resolution,
+        self, dem: NDArray[np.float32], resolution: Resolution
     ) -> NDArray[np.float32]:
         """
         Return the RGB hillshade stack from :meth:`rgb_image`, which the 8-bit
         rendering stretches instead of the float stack.
 
-        :param image: The computed float stack (unused).
-        :param dem: The DEM it was computed from.
+        :param dem: 2D float32 DEM with NaN as nodata. Not modified.
         :param resolution: Cell size of the DEM.
         :returns: The ``(3, rows, cols)`` RGB hillshade stack.
         """

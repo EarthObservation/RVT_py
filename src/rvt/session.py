@@ -11,12 +11,14 @@ DEMs above :data:`DEFAULT_TILING_THRESHOLD` pixels are processed tile by tile
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
+from functools import cache
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import NamedTuple, Sequence, cast
 
 import numpy as np
 import rasterio
+from numpy.typing import NDArray
 
 from rvt.core import VisualizationOutput
 from rvt.io import Raster, read, write
@@ -218,7 +220,7 @@ class Session:
         did, which matters for a percent stretch), and write it.
         """
         written = []
-        array = np.asarray(float_raster.array).astype(np.float32)
+        array = np.asarray(float_raster.array, dtype=np.float32)
         for target in targets:
             stretch = target.output.eight_bit_stretch
             assert stretch is not None
@@ -281,33 +283,40 @@ class Session:
     def _run_task_in_memory(
         self, task: SessionTask, targets: Sequence[_Target], raster: Raster
     ) -> list[Path]:
-        """Compute one task from the whole DEM held in memory."""
+        """
+        Compute one task from the whole DEM held in memory. The visualization
+        is computed only if some target needs it: an 8-bit target whose config
+        renders its own :meth:`~rvt.core.Visualization.eight_bit_image` does not.
+        """
         written = []
         dem = raster.array.astype(np.float32, copy=False)
-        result = task.config.compute(dem, raster.resolution)
+        compute = cache(lambda: task.config.compute(dem, raster.resolution))
+
+        def member_array(member: str | None) -> NDArray[np.float32]:
+            result = compute()
+            array = result if member is None else getattr(result, member)
+            return np.asarray(array, dtype=np.float32)
+
         for target in targets:
-            array = (
-                result
-                if target.output.member is None
-                else getattr(result, target.output.member)
-            )
-            member = Raster(
-                array=np.asarray(array).astype(np.float32),
-                transform=raster.transform,
-                crs=raster.crs,
-            )
             if target.is_8bit:
-                eight_bit_source = replace(
-                    member,
-                    array=task.config.eight_bit_image(
-                        np.asarray(member.array, dtype=np.float32),
-                        dem,
-                        raster.resolution,
-                    ),
+                image = task.config.eight_bit_image(dem, raster.resolution)
+                if image is None:
+                    image = member_array(target.output.member)
+                written.extend(
+                    self._write_8bit(
+                        Raster(array=image, transform=raster.transform, crs=raster.crs),
+                        [target],
+                    )
                 )
-                written.extend(self._write_8bit(eight_bit_source, [target]))
             else:
-                write(member, target.path)
+                write(
+                    Raster(
+                        array=member_array(target.output.member),
+                        transform=raster.transform,
+                        crs=raster.crs,
+                    ),
+                    target.path,
+                )
                 written.append(target.path)
         return written
 
