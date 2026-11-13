@@ -34,7 +34,7 @@ Version 3 is a rewrite of the library: a typed API with rasterio-based raster I/
 The ``rvt`` package is organised as:
 
 * `rvt.visualization` — a config class per visualization, each with a `compute` method
-* `rvt.blending` — layers, blend modes, normalization and the shipped blend presets
+* `rvt.blending` — layers, blend modes, normalisation and the shipped blend presets
 * `rvt.io` — reading and writing rasters
 * `rvt.tiling` — tile-by-tile processing of DEMs too large for memory
 * `rvt.Session` — batch computing and saving of visualizations for a DEM

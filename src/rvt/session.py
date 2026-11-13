@@ -10,11 +10,12 @@ DEMs above :data:`DEFAULT_TILING_THRESHOLD` pixels are processed tile by tile
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from functools import cache
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import NamedTuple, Sequence, cast
+from typing import NamedTuple, cast
 
 import numpy as np
 import rasterio
@@ -24,33 +25,7 @@ from rvt.core import VisualizationOutput
 from rvt.io import Raster, read, write
 from rvt.stretch import to_8bit
 from rvt.tiling import DEFAULT_TILE_SIZE, TileableVisualization, compute_tiled
-from rvt.visualization import (
-    Hillshade,
-    LocalDominance,
-    MultiHillshade,
-    MultiScaleReliefModel,
-    MultiScaleTopographicPosition,
-    NegativeOpenness,
-    ShadowHorizon,
-    SimpleLocalReliefModel,
-    SkyIllumination,
-    SkyViewFactor,
-    SlopeAspect,
-)
-
-VisualizationConfig = (
-    Hillshade
-    | LocalDominance
-    | MultiHillshade
-    | MultiScaleReliefModel
-    | MultiScaleTopographicPosition
-    | NegativeOpenness
-    | ShadowHorizon
-    | SimpleLocalReliefModel
-    | SkyIllumination
-    | SkyViewFactor
-    | SlopeAspect
-)
+from rvt.visualization import VisualizationConfig
 
 # The legacy switch-over point: 10000 x 10000 pixels.
 DEFAULT_TILING_THRESHOLD = 100_000_000

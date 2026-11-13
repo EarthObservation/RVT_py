@@ -1,5 +1,5 @@
 """
-Terrain settings: per-terrain-type parameter and normalization overrides that
+Terrain settings: per-terrain-type parameter and normalisation overrides that
 can be applied to any blend combination.
 
 The three shipped terrains ("general", "flat", "steep") carry the values of the
@@ -9,7 +9,7 @@ settings JSON files are not read any more.
 The legacy :class:`rvt.blend.TerrainSettings` assigned the "Sky illumination"
 and the "Local dominance" stretch to the same field as the "Openness -
 Negative" stretch, so those two stretches were parsed but never applied. Here
-every visualization's normalization bounds go to its own field, which is the
+every visualization's normalisation bounds go to its own field, which is the
 intended behaviour and therefore a deliberate deviation from version 2.
 """
 
@@ -34,7 +34,8 @@ from rvt.blending.combination import (
     SlopeGradientSource,
     VisualizationSource,
 )
-from rvt.blending.normalization import Normalization, NormalizationMode
+from rvt.blending.normalisation import Normalisation
+from rvt.stretch import RangeMode
 from rvt.visualization import (
     Hillshade,
     LocalDominance,
@@ -47,15 +48,14 @@ from rvt.visualization import (
 )
 
 
-def _value_normalization(minimum: float, maximum: float) -> Normalization:
-    """Return an absolute-value normalization, as every shipped terrain uses."""
-    return Normalization(NormalizationMode.VALUE, minimum, maximum)
+def _value_normalisation(minimum: float, maximum: float) -> Normalisation:
+    return Normalisation(RangeMode.VALUE, minimum, maximum)
 
 
 @dataclass(frozen=True)
 class TerrainSettings:
     """
-    Visualization parameters and normalization bounds recommended for one
+    Visualization parameters and normalisation bounds recommended for one
     terrain type. Every override is optional; ``None`` leaves the value the
     combination already carries untouched.
 
@@ -79,23 +79,23 @@ class TerrainSettings:
         pixels for :class:`rvt.visualization.LocalDominance` layers.
     :param local_dominance_maximum_radius: Largest observation distance in
         pixels for :class:`rvt.visualization.LocalDominance` layers.
-    :param local_dominance_observer_height: Observer height in meters for
+    :param local_dominance_observer_height: Observer height in metres for
         :class:`rvt.visualization.LocalDominance` layers.
-    :param slope_gradient_normalization: Bounds for slope gradient layers.
-    :param hillshade_normalization: Bounds for hillshade layers.
-    :param multi_hillshade_normalization: Bounds for multiple directions
+    :param slope_gradient_normalisation: Bounds for slope gradient layers.
+    :param hillshade_normalisation: Bounds for hillshade layers.
+    :param multi_hillshade_normalisation: Bounds for multiple directions
         hillshade layers.
-    :param simple_local_relief_model_normalization: Bounds for simple local
+    :param simple_local_relief_model_normalisation: Bounds for simple local
         relief model layers.
-    :param sky_view_factor_normalization: Bounds for sky-view factor layers.
-    :param anisotropic_sky_view_factor_normalization: Bounds for sky-view
+    :param sky_view_factor_normalisation: Bounds for sky-view factor layers.
+    :param anisotropic_sky_view_factor_normalisation: Bounds for sky-view
         factor layers whose config requests anisotropy.
-    :param positive_openness_normalization: Bounds for positive openness
+    :param positive_openness_normalisation: Bounds for positive openness
         layers.
-    :param negative_openness_normalization: Bounds for negative openness
+    :param negative_openness_normalisation: Bounds for negative openness
         layers.
-    :param sky_illumination_normalization: Bounds for sky illumination layers.
-    :param local_dominance_normalization: Bounds for local dominance layers.
+    :param sky_illumination_normalisation: Bounds for sky illumination layers.
+    :param local_dominance_normalisation: Bounds for local dominance layers.
     """
 
     name: str
@@ -109,16 +109,16 @@ class TerrainSettings:
     local_dominance_maximum_radius: int | None = None
     local_dominance_observer_height: float | None = None
 
-    slope_gradient_normalization: Normalization | None = None
-    hillshade_normalization: Normalization | None = None
-    multi_hillshade_normalization: Normalization | None = None
-    simple_local_relief_model_normalization: Normalization | None = None
-    sky_view_factor_normalization: Normalization | None = None
-    anisotropic_sky_view_factor_normalization: Normalization | None = None
-    positive_openness_normalization: Normalization | None = None
-    negative_openness_normalization: Normalization | None = None
-    sky_illumination_normalization: Normalization | None = None
-    local_dominance_normalization: Normalization | None = None
+    slope_gradient_normalisation: Normalisation | None = None
+    hillshade_normalisation: Normalisation | None = None
+    multi_hillshade_normalisation: Normalisation | None = None
+    simple_local_relief_model_normalisation: Normalisation | None = None
+    sky_view_factor_normalisation: Normalisation | None = None
+    anisotropic_sky_view_factor_normalisation: Normalisation | None = None
+    positive_openness_normalisation: Normalisation | None = None
+    negative_openness_normalisation: Normalisation | None = None
+    sky_illumination_normalisation: Normalisation | None = None
+    local_dominance_normalisation: Normalisation | None = None
 
     def __post_init__(self) -> None:
         if not self.name:
@@ -141,12 +141,12 @@ class TerrainSettings:
         Apply this terrain to a blend combination.
 
         Every layer whose visualization kind this terrain has settings for gets
-        its visualization parameters and its normalization bounds overridden;
+        its visualization parameters and its normalisation bounds overridden;
         all other layers, and the input combination itself, are left untouched.
         Nested combinations (:class:`rvt.blending.BlendedSource`) are adjusted
         recursively. Inside a :class:`rvt.blending.ColormappedSource` only the
-        wrapped visualization parameters are overridden: its normalization is
-        part of the color mapping recipe, not of the terrain.
+        wrapped visualization parameters are overridden: its normalisation is
+        part of the colour mapping recipe, not of the terrain.
 
         :param combination: The combination to adjust. Not modified.
         :returns: A new combination with the terrain's overrides applied.
@@ -157,13 +157,13 @@ class TerrainSettings:
         )
 
     def _apply_to_layer(self, layer: BlendLayer) -> BlendLayer:
-        normalization = self._normalization_for(layer.source)
+        normalisation = self._normalisation_for(layer.source)
         return replace(
             layer,
             source=self._apply_to_source(layer.source),
-            normalization=normalization
-            if normalization is not None
-            else layer.normalization,
+            normalisation=normalisation
+            if normalisation is not None
+            else layer.normalisation,
         )
 
     def _apply_to_source(self, source: LayerSource) -> LayerSource:
@@ -194,7 +194,6 @@ class TerrainSettings:
                 return source
 
     def _apply_to_config[ConfigT](self, config: ConfigT) -> ConfigT:
-        """Override the parameters of one visualization config, by its kind."""
         match config:
             case Hillshade():
                 if self.hillshade_sun_elevation is None:
@@ -247,23 +246,23 @@ class TerrainSettings:
             case _:
                 return config
 
-    def _normalization_for(self, source: LayerSource) -> Normalization | None:
+    def _normalisation_for(self, source: LayerSource) -> Normalisation | None:
         """Return the bounds this terrain prescribes for a layer source, if any."""
         match source:
             case SlopeGradientSource():
-                return self.slope_gradient_normalization
+                return self.slope_gradient_normalisation
             case MultiDirectionalHillshadeRgbSource():
-                return self.multi_hillshade_normalization
+                return self.multi_hillshade_normalisation
             case SkyViewFactorSource():
                 if source.config.include_anisotropic:
-                    return self.anisotropic_sky_view_factor_normalization
-                return self.sky_view_factor_normalization
+                    return self.anisotropic_sky_view_factor_normalisation
+                return self.sky_view_factor_normalisation
             case PositiveOpennessSource():
-                return self.positive_openness_normalization
+                return self.positive_openness_normalisation
             case NegativeOpennessSource():
-                return self.negative_openness_normalization
+                return self.negative_openness_normalisation
             case VisualizationSource():
-                return self._normalization_for_config(source.config)
+                return self._normalisation_for_config(source.config)
             case (
                 ImageSource()
                 | ShadowSource()
@@ -273,19 +272,19 @@ class TerrainSettings:
             ):
                 return None
 
-    def _normalization_for_config(self, config: object) -> Normalization | None:
+    def _normalisation_for_config(self, config: object) -> Normalisation | None:
         """Return the bounds this terrain prescribes for a visualization config, if any."""
         match config:
             case Hillshade():
-                return self.hillshade_normalization
+                return self.hillshade_normalisation
             case MultiHillshade():
-                return self.multi_hillshade_normalization
+                return self.multi_hillshade_normalisation
             case SimpleLocalReliefModel():
-                return self.simple_local_relief_model_normalization
+                return self.simple_local_relief_model_normalisation
             case SkyIllumination():
-                return self.sky_illumination_normalization
+                return self.sky_illumination_normalisation
             case LocalDominance():
-                return self.local_dominance_normalization
+                return self.local_dominance_normalisation
             case _:
                 return None
 
@@ -300,16 +299,16 @@ _GENERAL_TERRAIN_SETTINGS = TerrainSettings(
     local_dominance_minimum_radius=10,
     local_dominance_maximum_radius=20,
     local_dominance_observer_height=1.7,
-    slope_gradient_normalization=_value_normalization(0.0, 50.0),
-    hillshade_normalization=_value_normalization(0.0, 1.0),
-    multi_hillshade_normalization=_value_normalization(0.0, 1.0),
-    simple_local_relief_model_normalization=_value_normalization(-1.0, 1.0),
-    sky_view_factor_normalization=_value_normalization(0.7, 1.0),
-    anisotropic_sky_view_factor_normalization=_value_normalization(0.65, 1.0),
-    positive_openness_normalization=_value_normalization(68.0, 93.0),
-    negative_openness_normalization=_value_normalization(60.0, 95.0),
-    sky_illumination_normalization=_value_normalization(0.25, 0.3),
-    local_dominance_normalization=_value_normalization(0.5, 1.8),
+    slope_gradient_normalisation=_value_normalisation(0.0, 50.0),
+    hillshade_normalisation=_value_normalisation(0.0, 1.0),
+    multi_hillshade_normalisation=_value_normalisation(0.0, 1.0),
+    simple_local_relief_model_normalisation=_value_normalisation(-1.0, 1.0),
+    sky_view_factor_normalisation=_value_normalisation(0.7, 1.0),
+    anisotropic_sky_view_factor_normalisation=_value_normalisation(0.65, 1.0),
+    positive_openness_normalisation=_value_normalisation(68.0, 93.0),
+    negative_openness_normalisation=_value_normalisation(60.0, 95.0),
+    sky_illumination_normalisation=_value_normalisation(0.25, 0.3),
+    local_dominance_normalisation=_value_normalisation(0.5, 1.8),
 )
 
 _FLAT_TERRAIN_SETTINGS = TerrainSettings(
@@ -322,11 +321,11 @@ _FLAT_TERRAIN_SETTINGS = TerrainSettings(
     local_dominance_minimum_radius=10,
     local_dominance_maximum_radius=20,
     local_dominance_observer_height=1.7,
-    slope_gradient_normalization=_value_normalization(0.0, 15.0),
-    sky_view_factor_normalization=_value_normalization(0.9, 1.0),
-    positive_openness_normalization=_value_normalization(85.0, 93.0),
-    negative_openness_normalization=_value_normalization(75.0, 95.0),
-    local_dominance_normalization=_value_normalization(0.5, 3.0),
+    slope_gradient_normalisation=_value_normalisation(0.0, 15.0),
+    sky_view_factor_normalisation=_value_normalisation(0.9, 1.0),
+    positive_openness_normalisation=_value_normalisation(85.0, 93.0),
+    negative_openness_normalisation=_value_normalisation(75.0, 95.0),
+    local_dominance_normalisation=_value_normalisation(0.5, 3.0),
 )
 
 _STEEP_TERRAIN_SETTINGS = TerrainSettings(
@@ -339,11 +338,11 @@ _STEEP_TERRAIN_SETTINGS = TerrainSettings(
     local_dominance_minimum_radius=10,
     local_dominance_maximum_radius=10,
     local_dominance_observer_height=16.0,
-    slope_gradient_normalization=_value_normalization(0.0, 60.0),
-    sky_view_factor_normalization=_value_normalization(0.55, 1.0),
-    positive_openness_normalization=_value_normalization(55.0, 95.0),
-    negative_openness_normalization=_value_normalization(45.0, 95.0),
-    local_dominance_normalization=_value_normalization(0.55, 0.95),
+    slope_gradient_normalisation=_value_normalisation(0.0, 60.0),
+    sky_view_factor_normalisation=_value_normalisation(0.55, 1.0),
+    positive_openness_normalisation=_value_normalisation(55.0, 95.0),
+    negative_openness_normalisation=_value_normalisation(45.0, 95.0),
+    local_dominance_normalisation=_value_normalisation(0.55, 0.95),
 )
 
 

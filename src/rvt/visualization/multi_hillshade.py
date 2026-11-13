@@ -18,7 +18,7 @@ from rvt.core import (
     validate_dem_and_resolution,
     validate_vertical_exaggeration,
 )
-from rvt.stretch import Stretch, StretchMode
+from rvt.stretch import RangeMode, Stretch
 from rvt.visualization.hillshade import Hillshade
 from rvt.visualization.slope import SlopeUnits, _slope_aspect
 
@@ -42,7 +42,7 @@ class MultiHillshade(Visualization[NDArray[np.float32]]):
     """
 
     RGB_AZIMUTHS: ClassVar[tuple[float, float, float]] = (315.0, 22.5, 90.0)
-    EIGHT_BIT_STRETCH: ClassVar[Stretch] = Stretch(StretchMode.VALUE, 0.0, 1.0)
+    EIGHT_BIT_STRETCH: ClassVar[Stretch] = Stretch(RangeMode.VALUE, 0.0, 1.0)
     # Not tileable: the legacy pipeline trims a 1-pixel border, so the output
     # shape is (directions, rows - 2, cols - 2) — it cannot be written back
     # into fixed windows of an input-shaped raster.

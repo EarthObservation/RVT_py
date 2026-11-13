@@ -18,7 +18,7 @@ from rvt.core import (
     validate_dem_and_resolution,
     validate_vertical_exaggeration,
 )
-from rvt.stretch import Stretch, StretchMode
+from rvt.stretch import RangeMode, Stretch
 from rvt.visualization.slrm import _mean_filter
 
 
@@ -38,7 +38,7 @@ class MultiScaleReliefModel(Visualization[NDArray[np.float32]]):
     :param vertical_exaggeration: Factor the DEM heights are multiplied by.
     """
 
-    EIGHT_BIT_STRETCH: ClassVar[Stretch] = Stretch(StretchMode.VALUE, -2.5, 2.5)
+    EIGHT_BIT_STRETCH: ClassVar[Stretch] = Stretch(RangeMode.VALUE, -2.5, 2.5)
     TILEABLE: ClassVar[bool] = True
 
     feature_minimum: float
@@ -148,7 +148,7 @@ class MultiScaleReliefModel(Visualization[NDArray[np.float32]]):
         for step in range(minimum_step, maximum_step + 1, 1):
             kernel_radius = step**scaling_factor
             filtered_surface = _mean_filter(dem=dem, kernel_radius=kernel_radius)
-            if not step == minimum_step:
+            if step != minimum_step:
                 # Difference of two consecutive low-pass-filtered surfaces.
                 relief_models_sum += last_filtered_surface - filtered_surface
                 number_of_relief_models += 1

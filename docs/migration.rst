@@ -43,10 +43,13 @@ Parameter renames follow the config fields: ``ve_factor`` is
 ``nr_directions``/``svf_n_dir`` become ``directions``, ``svf_r_max`` becomes
 ``max_radius``, ``radius_cell`` becomes ``radius_cells``,
 ``feature_min``/``feature_max`` become ``feature_minimum``/``feature_maximum``,
-and the loose integer/string choices become enums
+the loose integer/string choices become enums
 (:class:`rvt.visualization.SlopeUnits`,
 :class:`rvt.visualization.NoiseRemoval`,
-:class:`rvt.visualization.SkyModel`).
+:class:`rvt.visualization.SkyModel`, and
+:class:`rvt.visualization.AnisotropyLevel` for the ``1``/``2`` anisotropy
+level), and the multi-scale topographic position's ``(minimum, maximum, step)``
+triples become :class:`rvt.visualization.ScaleRange`.
 
 Dict returns are gone. The multi-output visualizations return typed results
 instead: :class:`rvt.visualization.SlopeAspectResult` (``.slope``, ``.aspect``),
@@ -138,9 +141,9 @@ Version 2                                         Version 3
 ``BlenderCombination.render_all_images(...)``     ``BlendCombination.render(dem, resolution)``
 ``rvt.blend.BlenderCombinations``                 *not ported* (keep your own list)
 ``rvt.blend.TerrainSettings``                     *not ported* (build the configs you need)
-``rvt.blend_func.normalize_image(...)``           :class:`rvt.blending.Normalization`
+``rvt.blend_func.normalize_image(...)``           :class:`rvt.blending.Normalisation`
 ``rvt.blend_func.blend_images(...)``              :class:`rvt.blending.BlendMode`
-``rvt.blend_func.gray_scale_to_color_ramp(...)``  :class:`rvt.blending.ColorRamp`
+``rvt.blend_func.gray_scale_to_color_ramp(...)``  :class:`rvt.blending.ColourRamp`
 ``settings/blender_VAT.json``                     :func:`rvt.blending.presets.vat`
 ``rvt.blend.color_relief_image_map(...)``         :func:`rvt.blending.presets.crim`
 ``rvt.blend.e3mstp(...)``                         :func:`rvt.blending.presets.e3mstp`
@@ -166,7 +169,7 @@ The one file format that survives is a new one:
 :func:`rvt.blending.combination_from_json` round-trip a combination through the
 ``rvt-blend/1`` schema. **There is no reader for the version 2
 ``blender_*.json`` files**; old blend definitions have to be rebuilt as code (or
-built once and re-serialized to the new schema).
+built once and re-serialised to the new schema).
 
 Deliberate behaviour changes
 ----------------------------

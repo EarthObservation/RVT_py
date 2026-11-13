@@ -5,6 +5,7 @@ import pytest
 
 from rvt.core import Resolution
 from rvt.visualization.sky_view_factor import (
+    AnisotropyLevel,
     NegativeOpenness,
     NoiseRemoval,
     SkyViewFactor,
@@ -50,7 +51,7 @@ def test_custom_parameters_match_golden() -> None:
         include_anisotropic=True,
         include_positive_openness=True,
         anisotropy_direction=90.0,
-        anisotropy_level=2,
+        anisotropy_level=AnisotropyLevel.HIGH,
     ).compute(dem, RESOLUTION)
 
     assert result.anisotropic is not None
@@ -160,7 +161,7 @@ def test_rejects_invalid_configuration() -> None:
     with pytest.raises(ValueError):
         SkyViewFactor(max_radius=0)
     with pytest.raises(ValueError):
-        SkyViewFactor(anisotropy_level=3)
+        SkyViewFactor(anisotropy_level=3)  # pyrefly: ignore[bad-argument-type]
     with pytest.raises(ValueError):
         SkyViewFactor(vertical_exaggeration=10001.0)
     with pytest.raises(ValueError):

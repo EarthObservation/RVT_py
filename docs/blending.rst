@@ -4,7 +4,7 @@ Blending
 Single visualizations each show one aspect of the terrain. Blending fuses
 several of them into one image, so that a single picture carries the
 information of the whole stack. :mod:`rvt.blending` provides the layer model,
-the blend modes, the color ramps and the shipped presets.
+the blend modes, the colour ramps and the shipped presets.
 
 The layer model
 ---------------
@@ -17,7 +17,7 @@ blended over the result so far.
 Each layer has four parts:
 
 1.  a **source** — what image the layer contributes,
-2.  a **normalization** — how that image is mapped onto the 0–1 range,
+2.  a **normalisation** — how that image is mapped onto the 0–1 range,
 3.  a **blend mode** — how it combines with the layers below,
 4.  an **opacity** in percent.
 
@@ -28,8 +28,8 @@ Each layer has four parts:
        BlendCombination,
        BlendLayer,
        BlendMode,
-       Normalization,
-       NormalizationMode,
+       Normalisation,
+       RangeMode,
        SkyViewFactorSource,
        VisualizationSource,
    )
@@ -40,13 +40,13 @@ Each layer has four parts:
        layers=(
            BlendLayer(
                source=SkyViewFactorSource(),
-               normalization=Normalization(NormalizationMode.VALUE, 0.7, 1.0),
+               normalisation=Normalisation(RangeMode.VALUE, 0.7, 1.0),
                blend_mode=BlendMode.MULTIPLY,
                opacity=50.0,
            ),
            BlendLayer(
                source=VisualizationSource(Hillshade()),
-               normalization=Normalization(NormalizationMode.VALUE, 0.0, 1.0),
+               normalisation=Normalisation(RangeMode.VALUE, 0.0, 1.0),
            ),
        ),
    )
@@ -55,7 +55,7 @@ Each layer has four parts:
    image = combination.render(dem.array, dem.resolution)
 
 ``render`` returns the float image on the 0–1 range (single band, or a
-bands-first RGB stack when a layer contributes color); ``render_8bit`` returns
+bands-first RGB stack when a layer contributes colour); ``render_8bit`` returns
 the byte-scaled ``uint8`` version, with NaN encoded as 255 as in version 2.
 
 .. autoclass:: rvt.blending.BlendCombination
@@ -75,9 +75,9 @@ image) and :class:`rvt.blending.ImageSource` (a precomputed array), there are
 named sources for the multi-output visualizations and for the composite images
 the version 2 blender built internally.
 
-Sources also carry ``inverts_normalization``, which reproduces the version 2
+Sources also carry ``inverts_normalisation``, which reproduces the version 2
 rule that slope gradient and negative openness are inverted while being
-normalized (high values render dark). The defaults match version 2, so the
+normalised (high values render dark). The defaults match version 2, so the
 presets need no extra configuration.
 
 .. autoclass:: rvt.blending.VisualizationSource
@@ -124,20 +124,20 @@ presets need no extra configuration.
    :members:
    :no-index:
 
-Normalization
+Normalisation
 `````````````
 
-Normalization maps a visualization onto the 0–1 range before it is blended,
+Normalisation maps a visualization onto the 0–1 range before it is blended,
 either between two absolute values or between two percentile cutoffs. Percentile
 cutoffs are data-dependent: the same bounds give different results on different
 DEMs (and on different tiles of one DEM), so prefer value mode for reproducible
 output.
 
-.. autoclass:: rvt.blending.Normalization
+.. autoclass:: rvt.blending.Normalisation
    :members:
    :no-index:
 
-.. autoclass:: rvt.blending.NormalizationMode
+.. autoclass:: rvt.blending.RangeMode
    :members:
    :no-index:
 
@@ -148,15 +148,15 @@ Blend modes
    :members:
    :no-index:
 
-Color ramps
-```````````
+Colour ramps
+````````````
 
-A single-band layer can be colored with any matplotlib colormap, optionally cut
+A single-band layer can be coloured with any matplotlib colormap, optionally cut
 to a sub-range, by wrapping its source in
 :class:`rvt.blending.ColormappedSource` with a
-:class:`rvt.blending.ColorRamp`.
+:class:`rvt.blending.ColourRamp`.
 
-.. autoclass:: rvt.blending.ColorRamp
+.. autoclass:: rvt.blending.ColourRamp
    :members:
    :no-index:
 
@@ -168,7 +168,7 @@ type, so RVT ships recommended settings for a general, a flat and a steep
 terrain, which can be applied to any combination.
 
 :class:`rvt.blending.TerrainSettings` carries the optional per-visualization
-parameter overrides and normalization bounds of one terrain type, and
+parameter overrides and normalisation bounds of one terrain type, and
 ``apply`` returns a new combination with them applied to every layer whose
 visualization kind the terrain has settings for. The three shipped terrains are
 the values of the version 2 ``default_terrains_settings.json``, reached through
@@ -202,7 +202,7 @@ Presets
 
 The shipped combinations are factory functions in
 :mod:`rvt.blending.presets`. They return ordinary ``BlendCombination`` objects,
-so they can be inspected, serialized, or used as a starting point for a
+so they can be inspected, serialised, or used as a starting point for a
 variation.
 
 .. code-block:: python
@@ -237,7 +237,7 @@ VAT combined
 
 The default (general) computation settings are used to visualise a diverse landscape with high mountains and plains. However, the result fails to portray the broader, subtle features of flat terrain. On the other hand, VAT computed with settings for flat terrain makes such structures very distinct but can become oversaturated in areas with very steep slopes.
 
-Combined visualisation for archaeological topography (combined VAT or CVAT) blends results computed with settings for general and flat terrain. Combined VAT is a very suitable ‘base’ visualisation that can be fused with other techniques to add additional information in the form of colors. It is comparable across diverse areas and is a suitable technique for archaeological mapping using lidar data derivatives.
+Combined visualisation for archaeological topography (combined VAT or CVAT) blends results computed with settings for general and flat terrain. Combined VAT is a very suitable ‘base’ visualisation that can be fused with other techniques to add additional information in the form of colours. It is comparable across diverse areas and is a suitable technique for archaeological mapping using lidar data derivatives.
 
 We recommend replacing hillshading and many other techniques in scientific and technical literature with combined VAT because it offers all the benefits – it is easy to understand and works well as a background – but provides much more detail. When less contrast is desired, e.g., when combined with very detailed vector layers showing a high density of features, VAT computed with a setting for general terrain is a good choice for a base map (`Kokalj 2025 <https://doi.org/10.1002/arp.70002>`_).
 
@@ -252,9 +252,9 @@ Source:
 CRIM
 ````
 
-The colored relief image map (CRIM) fuses the difference of positive and
+The coloured relief image map (CRIM) fuses the difference of positive and
 negative openness over a colormapped slope base. It is used on its own and as
-the color-carrying layer of e3MSTP.
+the colour-carrying layer of e3MSTP.
 
 .. autofunction:: rvt.blending.presets.crim
    :no-index:
@@ -265,7 +265,7 @@ e3MSTP
 .. image:: ./figures/rvtvis_qgis_Pivola_dem_05m_e3MSTP_8bit.jpg
    :width: 650px
 
-Guyot et al. (2021) introduced the second version (e2MSTP), which fuses multi-scale topographic position (MSTP) with simple local relief model (SLRM) and red relief image map (RRIM). The latter is patented in some countries, and thus introduces uncertainty regarding patent status. To avoid infringement, the third enhanced version (e3MSTP), implemented in the RVT Python functions, replaces the RRIM with colored relief image map (CRIM) (Maroh 2021). The color combinations take time to become familiar with, but allow for better recognition of topographical features of various scales.
+Guyot et al. (2021) introduced the second version (e2MSTP), which fuses multi-scale topographic position (MSTP) with simple local relief model (SLRM) and red relief image map (RRIM). The latter is patented in some countries, and thus introduces uncertainty regarding patent status. To avoid infringement, the third enhanced version (e3MSTP), implemented in the RVT Python functions, replaces the RRIM with coloured relief image map (CRIM) (Maroh 2021). The colour combinations take time to become familiar with, but allow for better recognition of topographical features of various scales.
 
 .. autofunction:: rvt.blending.presets.e3mstp
    :no-index:
@@ -276,7 +276,7 @@ e4MSTP
 .. image:: ./figures/rvtvis_qgis_Pivola_dem_05m_e4MSTP_8bit.jpg
    :width: 650px
 
-Version 4 (e4MSTP) combines the red-toned slope with a combination of positive and negative openness and local dominance, merged sky view factors computed with two different radii and histogram stretches, and MSTP. This version is exceptional at showing small variations in topography in flat terrain, as well as at showing small structures. If colors are distracting, they can be removed by displaying (e4MSTP) with a luminosity blend mode (`Kokalj 2025 <https://doi.org/10.1002/arp.70002>`_).
+Version 4 (e4MSTP) combines the red-toned slope with a combination of positive and negative openness and local dominance, merged sky view factors computed with two different radii and histogram stretches, and MSTP. This version is exceptional at showing small variations in topography in flat terrain, as well as at showing small structures. If colours are distracting, they can be removed by displaying (e4MSTP) with a luminosity blend mode (`Kokalj 2025 <https://doi.org/10.1002/arp.70002>`_).
 
 Source:
 
@@ -294,7 +294,7 @@ Prismatic openness
 
 Enhanced prismatic openness as implemented in RVT QGIS plugin.
 
-Prismatic openness was developed to facilitate detection of small structures by Canuto et al. (2018) and modified by Verbovšek et al. (2019) by replacing the three-times vertical exaggeration of terrain to compute hillshading from three directions with an overlay fusion technique (blend mode) for positive and negative openness. This improves the effectiveness of conveying information because colors are more pronounced and the general topography is well-defined.
+Prismatic openness was developed to facilitate detection of small structures by Canuto et al. (2018) and modified by Verbovšek et al. (2019) by replacing the three-times vertical exaggeration of terrain to compute hillshading from three directions with an overlay fusion technique (blend mode) for positive and negative openness. This improves the effectiveness of conveying information because colours are more pronounced and the general topography is well-defined.
 
 Source:
 
@@ -313,13 +313,13 @@ illumination base.
 .. autofunction:: rvt.blending.presets.city
    :no-index:
 
-JSON serialization
+JSON serialisation
 ------------------
 
 A combination can be written to and read back from JSON, schema
-``rvt-blend/1``. Enums are serialized as their string values, and every layer
+``rvt-blend/1``. Enums are serialised as their string values, and every layer
 is a flat object: a ``source`` (a ``kind`` plus the visualization ``config``,
-itself a ``type`` and its dataclass fields), a ``normalization``, a
+itself a ``type`` and its dataclass fields), a ``normalisation``, a
 ``blend_mode`` and an ``opacity``.
 
 .. code-block:: python
@@ -329,13 +329,13 @@ itself a ``type`` and its dataclass fields), a ``normalization``, a
    text = combination_to_json(presets.vat())
    same_combination = combination_from_json(text)
 
-The first layer of ``presets.vat()`` serializes as:
+The first layer of ``presets.vat()`` serialises as:
 
 .. code-block:: json
 
    {
      "blend_mode": "multiply",
-     "normalization": {
+     "normalisation": {
        "maximum": 1.0,
        "minimum": 0.7,
        "mode": "value"
@@ -344,7 +344,7 @@ The first layer of ``presets.vat()`` serializes as:
      "source": {
        "config": {
          "anisotropy_direction": 315.0,
-         "anisotropy_level": 1,
+         "anisotropy_level": "low",
          "directions": 16,
          "include_anisotropic": false,
          "include_positive_openness": false,
@@ -353,12 +353,12 @@ The first layer of ``presets.vat()`` serializes as:
          "type": "SkyViewFactor",
          "vertical_exaggeration": 1.0
        },
-       "inverts_normalization": false,
+       "inverts_normalisation": false,
        "kind": "sky_view_factor"
      }
    }
 
-A layer built from :class:`rvt.blending.ImageSource` cannot be serialized (its
+A layer built from :class:`rvt.blending.ImageSource` cannot be serialised (its
 raw array is not JSON data) and raises ``ValueError``. There is **no reader for
 the version 2 ``blender_*.json`` files**: the schema is new, and old blend
 files have to be rebuilt in code.

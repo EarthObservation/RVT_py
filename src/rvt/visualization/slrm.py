@@ -17,61 +17,42 @@ from rvt.core import (
     validate_dem_and_resolution,
     validate_vertical_exaggeration,
 )
-from rvt.stretch import Stretch, StretchMode
+from rvt.stretch import RangeMode, Stretch
+from rvt.visualization._integral_image import integral_image, window_sums
 
 MINIMUM_RADIUS_CELLS = 10
 MAXIMUM_RADIUS_CELLS = 50
 
 
-def _integral_image(
-    array: NDArray[np.floating], data_type: type = np.float64
-) -> NDArray[np.floating]:
-    """Summed-area table with the origin in the upper-left corner."""
-    return array.astype(data_type).cumsum(axis=0).cumsum(axis=1)
-
-
 def _mean_filter(dem: NDArray[np.float32], kernel_radius: int) -> NDArray[np.float32]:
     """
-    Legacy mean (low-pass) filter via integral images, ported verbatim for
-    golden-master parity. Kernel size is ``2 * kernel_radius + 1``.
+    Smooth the DEM with a square mean filter of size ``2 * kernel_radius + 1``,
+    ignoring NaN pixels. Ported from version 2 without changing the arithmetic,
+    for golden-master parity.
     """
-    radius_cells = int(kernel_radius)
-
     if kernel_radius == 0:
         return dem
 
     nan_mask = np.isnan(dem)
 
-    dem_padded = np.pad(dem, (radius_cells + 1, radius_cells), mode="edge")
+    dem_padded = np.pad(dem, (kernel_radius + 1, kernel_radius), mode="edge")
     padded_nan_mask = np.isnan(dem_padded)
     dem_padded[padded_nan_mask] = 0
 
-    pixel_counts = np.ones(dem_padded.shape)
-    pixel_counts[padded_nan_mask] = 0
-    pixel_counts_integral = _integral_image(pixel_counts, np.int64)
-
-    dem_integral = _integral_image(dem_padded)
-
-    kernel_pixel_counts = (
-        np.roll(pixel_counts_integral, (radius_cells, radius_cells), axis=(0, 1))
-        + np.roll(
-            pixel_counts_integral,
-            (-radius_cells - 1, -radius_cells - 1),
-            axis=(0, 1),
-        )
-        - np.roll(pixel_counts_integral, (-radius_cells - 1, radius_cells), axis=(0, 1))
-        - np.roll(pixel_counts_integral, (radius_cells, -radius_cells - 1), axis=(0, 1))
+    # Each window's mean is its sum of heights divided by its count of valid
+    # (non-NaN) pixels.
+    valid_pixels = np.ones(dem_padded.shape)
+    valid_pixels[padded_nan_mask] = 0
+    valid_pixel_counts = window_sums(
+        integral_image(valid_pixels, np.int64), kernel_radius
     )
-    mean = (
-        np.roll(dem_integral, (radius_cells, radius_cells), axis=(0, 1))
-        + np.roll(dem_integral, (-radius_cells - 1, -radius_cells - 1), axis=(0, 1))
-        - np.roll(dem_integral, (-radius_cells - 1, radius_cells), axis=(0, 1))
-        - np.roll(dem_integral, (radius_cells, -radius_cells - 1), axis=(0, 1))
-    )
+    height_sums = window_sums(integral_image(dem_padded), kernel_radius)
     with np.errstate(divide="ignore", invalid="ignore"):
-        mean = mean / kernel_pixel_counts
+        mean = height_sums / valid_pixel_counts
     mean = mean.astype(np.float32)
-    mean = mean[radius_cells : -(radius_cells + 1), radius_cells : -(radius_cells + 1)]
+    mean = mean[
+        kernel_radius : -(kernel_radius + 1), kernel_radius : -(kernel_radius + 1)
+    ]
     mean[nan_mask] = np.nan
 
     return mean
@@ -86,7 +67,7 @@ class SimpleLocalReliefModel(Visualization[NDArray[np.float32]]):
     :param vertical_exaggeration: Factor the DEM heights are multiplied by.
     """
 
-    EIGHT_BIT_STRETCH: ClassVar[Stretch] = Stretch(StretchMode.VALUE, -2.0, 2.0)
+    EIGHT_BIT_STRETCH: ClassVar[Stretch] = Stretch(RangeMode.VALUE, -2.0, 2.0)
     TILEABLE: ClassVar[bool] = True
 
     radius_cells: int = 20

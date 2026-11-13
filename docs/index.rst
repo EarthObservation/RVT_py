@@ -32,7 +32,7 @@ Methods currently implemented are (see also :doc:`visualizations`):
 *   positive and negative openness
 *   cast shadow and horizon
 *   visualisation for archaeological topography (VAT)
-*   colored relief image map (CRIM)
+*   coloured relief image map (CRIM)
 *   enhanced multi-scale topographic position version 3 (e3MSTP)
 *   enhanced multi-scale topographic position version 4 (e4MSTP)
 
@@ -53,7 +53,7 @@ The ``rvt`` package is organised as:
 
 * :mod:`rvt.visualization` — a config class per visualization, each with a
   ``compute`` method
-* :mod:`rvt.blending` — layers, blend modes, normalization and the shipped
+* :mod:`rvt.blending` — layers, blend modes, normalisation and the shipped
   blend presets
 * :mod:`rvt.io` — reading and writing rasters
 * :mod:`rvt.tiling` — tile-by-tile processing of DEMs too large for memory

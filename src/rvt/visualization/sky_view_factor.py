@@ -19,7 +19,8 @@ from rvt.core import (
     validate_dem_and_resolution,
     validate_vertical_exaggeration,
 )
-from rvt.stretch import Stretch, StretchMode
+from rvt.stretch import RangeMode, Stretch
+from rvt.visualization._horizon_search import horizon_searches
 
 
 class NoiseRemoval(StrEnum):
@@ -52,6 +53,32 @@ class NoiseRemoval(StrEnum):
                 return 40.0
 
 
+class AnisotropyLevel(StrEnum):
+    """
+    How strongly the anisotropic sky-view factor favours the sky in its main
+    direction over the sky in other directions.
+    """
+
+    LOW = auto()
+    HIGH = auto()
+
+    def _polynomial_level(self) -> int:
+        """Return the exponent of the direction weighting; higher is narrower."""
+        match self:
+            case AnisotropyLevel.LOW:
+                return 4
+            case AnisotropyLevel.HIGH:
+                return 8
+
+    def _minimum_weight(self) -> float:
+        """Return the weight of the direction opposite the main one."""
+        match self:
+            case AnisotropyLevel.LOW:
+                return 0.4
+            case AnisotropyLevel.HIGH:
+                return 0.1
+
+
 class SkyViewFactorResult(NamedTuple):
     """
     Result of a sky-view factor computation.
@@ -69,132 +96,95 @@ class SkyViewFactorResult(NamedTuple):
     positive_openness: NDArray[np.float32] | None
 
 
-class _DirectionSearch(NamedTuple):
-    """Horizon search offsets for one azimuth: np.roll shifts and their distances."""
+class _HorizonOutputs(NamedTuple):
+    """The raw outputs of one horizon search; each is ``None`` unless requested."""
 
-    shifts: list[tuple[int, int]]
-    distances: NDArray[np.float64]
+    sky_view_factor: NDArray[np.floating] | None
+    anisotropic: NDArray[np.floating] | None
+    positive_openness: NDArray[np.floating] | None
 
 
-def _horizon_shift_vector(
-    num_directions: int, radius_pixels: int, min_radius: float
-) -> list[_DirectionSearch]:
-    """Legacy sky-view search-movement construction, ported verbatim for parity."""
-    angles = (2 * np.pi / num_directions) * np.arange(num_directions)
-    x = np.cos(angles)
-    y = np.sin(angles)
+class _SkyViewFamily(NamedTuple):
+    """The float32 outputs with the DEM's nodata restored; ``None`` unless requested."""
 
-    # A finer range of radii; the added constant avoids starting at (0, 0).
-    scale = 3.0
-    radii = np.arange((radius_pixels - min_radius) * scale + 1) / scale + min_radius
+    sky_view_factor: NDArray[np.float32] | None
+    anisotropic: NDArray[np.float32] | None
+    positive_openness: NDArray[np.float32] | None
 
-    searches = []
-    for i in range(num_directions):
-        x_int = np.round(x[i] * radii, decimals=0)
-        y_int = np.round(y[i] * radii, decimals=0)
-        # Deduplicate the rounded points via a set of complex numbers.
-        coord_complex = set(x_int + 1j * y_int)
-        shift_pairs = np.array([(k.real, k.imag) for k in coord_complex]).astype(int)
-        distance = np.sqrt(np.sum(shift_pairs**2, axis=1))
-        sort_index = np.argsort(distance)
-        searches.append(
-            _DirectionSearch(
-                shifts=[(k[0], k[1]) for k in shift_pairs[sort_index]],
-                distances=distance[sort_index],
+
+def _search_horizons(
+    dem: NDArray[np.float32],
+    maximum_radius: int,
+    minimum_radius: float,
+    direction_count: int,
+    include_sky_view_factor: bool,
+    include_anisotropic: bool,
+    include_positive_openness: bool,
+    anisotropy_direction: float,
+    anisotropy_level: AnisotropyLevel,
+) -> _HorizonOutputs:
+    """
+    Search the horizon in every direction and accumulate the requested outputs.
+    Ported from version 2 without changing the arithmetic, for golden-master
+    parity.
+    """
+    padded_dem = np.pad(dem, maximum_radius, mode="reflect")
+    searches = horizon_searches(direction_count, maximum_radius, minimum_radius)
+
+    # Multiplying by 0 instead of using np.zeros keeps the NaN pixels.
+    sky_view_factor = padded_dem * 0 if include_sky_view_factor else None
+    anisotropic = padded_dem * 0 if include_anisotropic else None
+    positive_openness = padded_dem * 0 if include_positive_openness else None
+
+    # The anisotropic sky-view factor weighs directions near its main direction
+    # more than the others.
+    minimum_weight = anisotropy_level._minimum_weight()
+    main_direction_radians = np.deg2rad(anisotropy_direction)
+    direction_weights = np.arange(direction_count) * (2 * np.pi / direction_count)
+    direction_weights = (1 - minimum_weight) * (
+        np.cos((direction_weights - main_direction_radians) / 2)
+    ) ** anisotropy_level._polynomial_level() + minimum_weight
+
+    for direction_index, search in enumerate(searches):
+        # A slope tangent of -1000 is about -90 degrees, below any real horizon.
+        steepest_slope = np.zeros(padded_dem.shape, dtype=np.float32) - 1000
+
+        for offset, distance in zip(search.offsets, search.distances, strict=True):
+            slope = (np.roll(padded_dem, offset, axis=(0, 1)) - padded_dem) / (distance)
+            # np.fmax ignores NaN, so NaNs rolled in from the edge do not spread.
+            steepest_slope = np.fmax(steepest_slope, slope)
+
+        horizon_angle = np.arctan(steepest_slope)
+
+        if sky_view_factor is not None:
+            # Only the upper hemisphere is sky: angles below 0 count as 0, and
+            # np.fmax also turns NaN into 0.
+            sky_view_factor = sky_view_factor + (1 - np.sin(np.fmax(horizon_angle, 0)))
+        if anisotropic is not None:
+            anisotropic = (
+                anisotropic
+                + (1 - np.sin(np.fmax(horizon_angle, 0)))
+                * direction_weights[direction_index]
             )
-        )
-    return searches
+        if positive_openness is not None:
+            # Openness uses the whole sphere, so angles below 0 count.
+            positive_openness = positive_openness + horizon_angle
 
-
-def _sky_view_factor_compute(
-    height_array: NDArray[np.float32],
-    radius_max: int,
-    radius_min: float,
-    num_directions: int,
-    compute_svf: bool,
-    compute_asvf: bool,
-    compute_opns: bool,
-    a_main_direction: float,
-    a_poly_level: int,
-    a_min_weight: float,
-) -> tuple[
-    NDArray[np.floating] | None,
-    NDArray[np.floating] | None,
-    NDArray[np.floating] | None,
-]:
-    """Legacy horizon-based SVF/ASVF/openness math, ported verbatim for parity."""
-    height = np.pad(height_array, radius_max, mode="reflect")
-
-    move = _horizon_shift_vector(
-        num_directions=num_directions,
-        radius_pixels=radius_max,
-        min_radius=radius_min,
+    # Crop the padding off and average over the directions.
+    inner = (
+        slice(maximum_radius, -maximum_radius),
+        slice(maximum_radius, -maximum_radius),
     )
-
-    # Multiply with 0 instead of using np.zeros to preserve nodata.
-    svf_out = height * 0 if compute_svf else None
-    asvf_out = height * 0 if compute_asvf else None
-    opns_out = height * 0 if compute_opns else None
-
-    w_m = a_min_weight
-    w_a = np.deg2rad(a_main_direction)
-    weight = np.arange(num_directions) * (2 * np.pi / num_directions)
-    weight = (1 - w_m) * (np.cos((weight - w_a) / 2)) ** a_poly_level + w_m
-
-    for i_dir, direction in enumerate(move):
-        # Smallest possible elevation angle is -1000 rad (i.e. -90 deg).
-        max_slope = np.zeros(height.shape, dtype=np.float32) - 1000
-
-        for i_rad, radius in enumerate(direction.distances):
-            shift_index = direction.shifts[i_rad]
-            slope_estimate = (np.roll(height, shift_index, axis=(0, 1)) - height) / (
-                radius
-            )
-            # np.fmax prevents NaN values contaminating the edge of the image.
-            max_slope = np.fmax(max_slope, slope_estimate)
-
-        max_slope = np.arctan(max_slope)
-
-        if svf_out is not None:
-            # Minimum possible angle is 0 (hemisphere); np.fmax changes NaNs to 0.
-            svf_out = svf_out + (1 - np.sin(np.fmax(max_slope, 0)))
-        if asvf_out is not None:
-            asvf_out = asvf_out + (1 - np.sin(np.fmax(max_slope, 0))) * weight[i_dir]
-        if opns_out is not None:
-            # For openness taking the entire sphere.
-            opns_out = opns_out + max_slope
-
-    # Cut to original extent and average the directional output over all directions.
-    if svf_out is not None:
-        svf_out = svf_out[radius_max:-radius_max, radius_max:-radius_max] / (
-            num_directions
-        )
-    if asvf_out is not None:
-        asvf_out = asvf_out[radius_max:-radius_max, radius_max:-radius_max] / np.sum(
-            weight
-        )
-    if opns_out is not None:
-        opns_out = np.rad2deg(
-            0.5 * np.pi
-            - (opns_out[radius_max:-radius_max, radius_max:-radius_max])
-            / num_directions
+    if sky_view_factor is not None:
+        sky_view_factor = sky_view_factor[inner] / (direction_count)
+    if anisotropic is not None:
+        anisotropic = anisotropic[inner] / np.sum(direction_weights)
+    if positive_openness is not None:
+        positive_openness = np.rad2deg(
+            0.5 * np.pi - (positive_openness[inner]) / direction_count
         )
 
-    return svf_out, asvf_out, opns_out
-
-
-def _anisotropy_parameters(anisotropy_level: int) -> tuple[int, float]:
-    """Return (polynomial level, minimum weight) for the anisotropy level."""
-    match anisotropy_level:
-        case 1:
-            return 4, 0.4
-        case 2:
-            return 8, 0.1
-        case _:
-            raise ValueError(
-                f"anisotropy_level must be 1 (low) or 2 (high),"
-                f" got '{anisotropy_level}'!"
-            )
+    return _HorizonOutputs(sky_view_factor, anisotropic, positive_openness)
 
 
 def _compute_sky_view_family(
@@ -203,18 +193,17 @@ def _compute_sky_view_family(
     directions: int,
     max_radius: int,
     noise_removal: NoiseRemoval,
-    compute_svf: bool,
-    compute_asvf: bool,
-    compute_opns: bool,
+    include_sky_view_factor: bool,
+    include_anisotropic: bool,
+    include_positive_openness: bool,
     anisotropy_direction: float,
-    anisotropy_level: int,
+    anisotropy_level: AnisotropyLevel,
     vertical_exaggeration: float,
-) -> tuple[
-    NDArray[np.float32] | None,
-    NDArray[np.float32] | None,
-    NDArray[np.float32] | None,
-]:
-    """Legacy preparation around :func:`_sky_view_factor_compute`, ported for parity."""
+) -> _SkyViewFamily:
+    """
+    Prepare the DEM, search its horizons, and restore its nodata pixels in the
+    outputs. Ported from version 2 for golden-master parity.
+    """
     validate_dem_and_resolution(dem.ndim, resolution)
     if resolution.x != resolution.y:
         raise ValueError(
@@ -222,48 +211,45 @@ def _compute_sky_view_family(
         )
 
     dem = dem.astype(np.float32)
-    # Save the NaN mask (processing may change NaNs to arbitrary values).
+    # Processing may turn NaN into arbitrary values, so remember where it was.
     nan_mask = np.isnan(dem)
 
     dem = dem * vertical_exaggeration
-    # Adjust elevation to the pixel size, the calculation thinks 1 px == 1 m.
+    # The search measures distances in pixels, so heights are converted to pixels too.
     dem = dem / resolution.x
 
-    # Minimal search radius has to be an integer not smaller than 1.
-    radius_min = max(
+    minimum_radius = max(
         np.round(
             max_radius * noise_removal._minimum_radius_percent() * 0.01, decimals=0
         ),
         1,
     )
-    poly_level, min_weight = _anisotropy_parameters(anisotropy_level)
 
-    svf_out, asvf_out, opns_out = _sky_view_factor_compute(
-        height_array=dem,
-        radius_max=max_radius,
-        radius_min=radius_min,
-        num_directions=directions,
-        compute_svf=compute_svf,
-        compute_asvf=compute_asvf,
-        compute_opns=compute_opns,
-        a_main_direction=anisotropy_direction,
-        a_poly_level=poly_level,
-        a_min_weight=min_weight,
+    outputs = _search_horizons(
+        dem,
+        maximum_radius=max_radius,
+        minimum_radius=minimum_radius,
+        direction_count=directions,
+        include_sky_view_factor=include_sky_view_factor,
+        include_anisotropic=include_anisotropic,
+        include_positive_openness=include_positive_openness,
+        anisotropy_direction=anisotropy_direction,
+        anisotropy_level=anisotropy_level,
     )
+    return _SkyViewFamily(*(_with_nodata(output, nan_mask) for output in outputs))
 
-    outputs = []
-    for output in (svf_out, asvf_out, opns_out):
-        if output is None:
-            outputs.append(None)
-            continue
-        output = output.astype(np.float32)
-        output[nan_mask] = np.nan
-        outputs.append(output)
-    return outputs[0], outputs[1], outputs[2]
+
+def _with_nodata(
+    output: NDArray[np.floating] | None, nan_mask: NDArray[np.bool_]
+) -> NDArray[np.float32] | None:
+    if output is None:
+        return None
+    output = output.astype(np.float32)
+    output[nan_mask] = np.nan
+    return output
 
 
 def _validate_search_parameters(directions: int, max_radius: int) -> None:
-    """Raise ``ValueError`` for a non-positive direction count or search radius."""
     if directions < 1:
         raise ValueError(f"directions must be a positive integer, got '{directions}'!")
     if max_radius < 1:
@@ -286,16 +272,17 @@ class SkyViewFactor(Visualization[SkyViewFactorResult]):
     :param include_anisotropic: Also compute the anisotropic sky-view factor.
     :param include_positive_openness: Also compute positive openness.
     :param anisotropy_direction: Main direction of anisotropy in degrees.
-    :param anisotropy_level: Level of anisotropy, 1 (low) or 2 (high).
+    :param anisotropy_level: How strongly the anisotropic variant favours its
+        main direction.
     :param vertical_exaggeration: Factor the DEM heights are multiplied by.
     """
 
-    EIGHT_BIT_STRETCH: ClassVar[Stretch] = Stretch(StretchMode.VALUE, 0.6375, 1.0)
+    EIGHT_BIT_STRETCH: ClassVar[Stretch] = Stretch(RangeMode.VALUE, 0.6375, 1.0)
     ANISOTROPIC_EIGHT_BIT_STRETCH: ClassVar[Stretch] = Stretch(
-        StretchMode.VALUE, 0.7, 0.9
+        RangeMode.VALUE, 0.7, 0.9
     )
     POSITIVE_OPENNESS_EIGHT_BIT_STRETCH: ClassVar[Stretch] = Stretch(
-        StretchMode.VALUE, 60.0, 95.0
+        RangeMode.VALUE, 60.0, 95.0
     )
     TILEABLE: ClassVar[bool] = True
 
@@ -305,13 +292,18 @@ class SkyViewFactor(Visualization[SkyViewFactorResult]):
     include_anisotropic: bool = False
     include_positive_openness: bool = False
     anisotropy_direction: float = 315.0
-    anisotropy_level: int = 1
+    anisotropy_level: AnisotropyLevel = AnisotropyLevel.LOW
     vertical_exaggeration: float = 1.0
 
     def __post_init__(self) -> None:
         validate_vertical_exaggeration(self.vertical_exaggeration)
         _validate_search_parameters(self.directions, self.max_radius)
-        _anisotropy_parameters(self.anisotropy_level)
+        if self.anisotropy_level not in AnisotropyLevel:
+            raise ValueError(
+                f"anisotropy_level must be one of"
+                f" {', '.join(level.value for level in AnisotropyLevel)},"
+                f" got '{self.anisotropy_level}'!"
+            )
 
     def outputs(self, dem_name: str) -> tuple[VisualizationOutput, ...]:
         """
@@ -334,13 +326,12 @@ class SkyViewFactor(Visualization[SkyViewFactorResult]):
             )
         ]
         if self.include_anisotropic:
-            anisotropy_level = "low" if self.anisotropy_level == 1 else "high"
             outputs.append(
                 VisualizationOutput(
                     "anisotropic",
                     f"{dem_name}_SVF-A{search}"
                     f"_A{format_parameter(self.anisotropy_direction)}"
-                    f"_AL{anisotropy_level}{noise}",
+                    f"_AL{self.anisotropy_level}{noise}",
                     self.ANISOTROPIC_EIGHT_BIT_STRETCH,
                 )
             )
@@ -375,26 +366,24 @@ class SkyViewFactor(Visualization[SkyViewFactorResult]):
         :raises ValueError: If the DEM is not 2D, the resolution is not
             positive, or the pixels are not square.
         """
-        svf_array, anisotropic_array, positive_openness_array = (
-            _compute_sky_view_family(
-                dem,
-                resolution,
-                directions=self.directions,
-                max_radius=self.max_radius,
-                noise_removal=self.noise_removal,
-                compute_svf=True,
-                compute_asvf=self.include_anisotropic,
-                compute_opns=self.include_positive_openness,
-                anisotropy_direction=self.anisotropy_direction,
-                anisotropy_level=self.anisotropy_level,
-                vertical_exaggeration=self.vertical_exaggeration,
-            )
+        outputs = _compute_sky_view_family(
+            dem,
+            resolution,
+            directions=self.directions,
+            max_radius=self.max_radius,
+            noise_removal=self.noise_removal,
+            include_sky_view_factor=True,
+            include_anisotropic=self.include_anisotropic,
+            include_positive_openness=self.include_positive_openness,
+            anisotropy_direction=self.anisotropy_direction,
+            anisotropy_level=self.anisotropy_level,
+            vertical_exaggeration=self.vertical_exaggeration,
         )
-        assert svf_array is not None  # compute_svf is always requested
+        assert outputs.sky_view_factor is not None
         return SkyViewFactorResult(
-            sky_view_factor=svf_array,
-            anisotropic=anisotropic_array,
-            positive_openness=positive_openness_array,
+            sky_view_factor=outputs.sky_view_factor,
+            anisotropic=outputs.anisotropic,
+            positive_openness=outputs.positive_openness,
         )
 
 
@@ -413,7 +402,7 @@ class NegativeOpenness(Visualization[NDArray[np.float32]]):
 
     # Legacy 8-bit negative openness is inverted (deep is dark).
     EIGHT_BIT_STRETCH: ClassVar[Stretch] = Stretch(
-        StretchMode.VALUE, 60.0, 95.0, invert=True
+        RangeMode.VALUE, 60.0, 95.0, invert=True
     )
     TILEABLE: ClassVar[bool] = True
 
@@ -475,20 +464,21 @@ class NegativeOpenness(Visualization[NDArray[np.float32]]):
         :raises ValueError: If the DEM is not 2D, the resolution is not
             positive, or the pixels are not square.
         """
-        # The legacy pipeline negates the DEM before vertical exaggeration.
+        # Negative openness is the positive openness of the upside-down DEM.
+        # Version 2 negates the DEM before the vertical exaggeration.
         dem = -1 * dem
-        _, _, positive_openness_array = _compute_sky_view_family(
+        outputs = _compute_sky_view_family(
             dem,
             resolution,
             directions=self.directions,
             max_radius=self.max_radius,
             noise_removal=self.noise_removal,
-            compute_svf=False,
-            compute_asvf=False,
-            compute_opns=True,
+            include_sky_view_factor=False,
+            include_anisotropic=False,
+            include_positive_openness=True,
             anisotropy_direction=315.0,
-            anisotropy_level=1,
+            anisotropy_level=AnisotropyLevel.LOW,
             vertical_exaggeration=self.vertical_exaggeration,
         )
-        assert positive_openness_array is not None  # compute_opns is requested
-        return positive_openness_array
+        assert outputs.positive_openness is not None
+        return outputs.positive_openness

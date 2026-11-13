@@ -1,5 +1,8 @@
 """
-Conversion of float visualizations to 8-bit via typed stretch specifications.
+Scaling of float visualizations onto 0-1 and onto 8-bit (0-255).
+
+:class:`Stretch` describes the 8-bit rendering of a visualization. The same
+0-1 scaling also normalises blend layers (:class:`rvt.blending.Normalisation`).
 """
 
 from __future__ import annotations
@@ -10,62 +13,75 @@ from enum import StrEnum, auto
 import numpy as np
 from numpy.typing import NDArray
 
+_MAXIMUM_BYTE = 255
 
-class StretchMode(StrEnum):
+
+class RangeMode(StrEnum):
     """
-    How the stretch bounds are interpreted: absolute values, or percentile cutoffs.
+    How the ``minimum`` and ``maximum`` of a range are read: as absolute values,
+    or as percentages of pixels to cut from the low and high end.
     """
 
     VALUE = auto()
     PERCENT = auto()
 
 
-@dataclass(frozen=True)
-class Stretch:
+def validate_range(mode: RangeMode, minimum: float, maximum: float) -> None:
     """
-    Mapping of a float visualization onto the 0–255 range.
+    Check that ``minimum`` and ``maximum`` form a valid range for ``mode``.
 
-    :param mode: Whether ``minimum``/``maximum`` are absolute values or percentile
-        cutoffs (percent of pixels cut from each end).
-    :param minimum: Lower bound (value) or lower cutoff percentage.
-    :param maximum: Upper bound (value) or upper cutoff percentage.
-    :param invert: Invert the scale after normalization (legacy behaviour for slope
-        gradient and negative openness, where high values render dark).
+    :param mode: How the bounds are read.
+    :param minimum: Lower bound, or percentage cut from the low end.
+    :param maximum: Upper bound, or percentage cut from the high end.
+    :raises ValueError: If a value range is empty, or the percentages are
+        outside 0-100 or add up to more than 100.
     """
-
-    mode: StretchMode
-    minimum: float
-    maximum: float
-    invert: bool = False
-
-    def __post_init__(self) -> None:
-        if self.mode == StretchMode.VALUE:
-            if self.minimum >= self.maximum:
+    match mode:
+        case RangeMode.VALUE:
+            if minimum >= maximum:
                 raise ValueError(
-                    f"minimum must be smaller than maximum, got '{self.minimum}' and '{self.maximum}'!"
+                    f"minimum must be smaller than maximum, got '{minimum}'"
+                    f" and '{maximum}'!"
                 )
-        else:
-            if (
-                self.minimum < 0
-                or self.maximum < 0
-                or self.minimum > 100
-                or self.maximum > 100
-            ):
+        case RangeMode.PERCENT:
+            if not (0 <= minimum <= 100 and 0 <= maximum <= 100):
                 raise ValueError(
-                    f"percent cutoffs must be in range 0-100, got '{self.minimum}' and '{self.maximum}'!"
+                    f"percent cutoffs must be in range 0-100, got '{minimum}'"
+                    f" and '{maximum}'!"
                 )
-            if self.minimum + self.maximum > 100:
+            if minimum + maximum > 100:
                 raise ValueError(
-                    f"percent cutoffs must sum below 100, got '{self.minimum}' and '{self.maximum}'!"
+                    f"percent cutoffs must sum below 100, got '{minimum}'"
+                    f" and '{maximum}'!"
                 )
 
 
-def _normalize_linear(
-    image: NDArray[np.float32],
+def normalise(
+    image: NDArray[np.floating], mode: RangeMode, minimum: float, maximum: float
+) -> NDArray[np.float32]:
+    """
+    Scale ``image`` linearly onto 0-1, clipping everything outside the range.
+
+    :param image: Visualization image (single band, or bands-first RGB). Not
+        modified.
+    :param mode: How ``minimum`` and ``maximum`` are read.
+    :param minimum: Lower bound, or percentage cut from the low end.
+    :param maximum: Upper bound, or percentage cut from the high end.
+    :returns: The scaled float32 image.
+    """
+    match mode:
+        case RangeMode.VALUE:
+            return _normalise_linear(image, minimum, maximum)
+        case RangeMode.PERCENT:
+            return _normalise_percent(image, minimum, maximum)
+
+
+def _normalise_linear(
+    image: NDArray[np.floating],
     minimum: float | np.floating,
     maximum: float | np.floating,
 ) -> NDArray[np.float32]:
-    """Legacy linear cut-off and stretch to 0-1, ported verbatim (made pure)."""
+    """Version 2's linear cut-off and stretch, ported verbatim but pure."""
     image = image.copy()
     image[image > maximum] = maximum
     image[image < minimum] = minimum
@@ -75,47 +91,72 @@ def _normalize_linear(
     return image.astype(np.float32)
 
 
-def _normalize_percent(
-    image: NDArray[np.float32], minimum: float, maximum: float
+def _normalise_percent(
+    image: NDArray[np.floating], minimum: float, maximum: float
 ) -> NDArray[np.float32]:
-    """Legacy percentile cut-off, ported verbatim: falls back to min/max when the percentiles coincide."""
+    """
+    Version 2's percentile cut-off, ported verbatim: falls back to the image's
+    own minimum and maximum when the two percentiles coincide.
+    """
     distribution = np.nanpercentile(a=image, q=np.array([minimum, 100 - maximum]))
-    minimum_linear = distribution[0]
-    maximum_linear = distribution[1]
-    if minimum_linear == maximum_linear:
-        minimum_linear = np.nanmin(image)
-        maximum_linear = np.nanmax(image)
-    # The numpy float64 scalars are passed through unconverted: legacy promoted the
-    # stretch arithmetic to float64 here, and parity requires the same rounding.
-    return _normalize_linear(image, minimum_linear, maximum_linear)
+    minimum_value = distribution[0]
+    maximum_value = distribution[1]
+    if minimum_value == maximum_value:
+        minimum_value = np.nanmin(image)
+        maximum_value = np.nanmax(image)
+    # The numpy float64 scalars are passed through unconverted: version 2 did
+    # this arithmetic in float64, and parity requires the same rounding.
+    return _normalise_linear(image, minimum_value, maximum_value)
 
 
-def _byte_scale(
-    data: NDArray[np.float32], c_min: float, c_max: float
-) -> NDArray[np.uint8]:
-    """Legacy IDL BYTSCL port: linear scale to 0-255, NaN encoded as 255."""
-    high = 255
-    byte_data = (high + 0.9999) * (data - c_min) / (c_max - c_min)
-    byte_data[byte_data > high] = high
-    byte_data[byte_data < 0] = 0
-    byte_data[np.isnan(byte_data)] = 255
-    return np.asarray(byte_data, dtype=np.uint8)
+def byte_scale(image: NDArray[np.floating]) -> NDArray[np.uint8]:
+    """
+    Scale a 0-1 image linearly onto 0-255, with NaN encoded as 255 (a port of
+    IDL's ``BYTSCL``, as in version 2).
+
+    :param image: Image on the 0-1 range. Not modified.
+    :returns: The uint8 image.
+    """
+    byte_image = (_MAXIMUM_BYTE + 0.9999) * image
+    byte_image[byte_image > _MAXIMUM_BYTE] = _MAXIMUM_BYTE
+    byte_image[byte_image < 0] = 0
+    byte_image[np.isnan(byte_image)] = _MAXIMUM_BYTE
+    return np.asarray(byte_image, dtype=np.uint8)
+
+
+@dataclass(frozen=True)
+class Stretch:
+    """
+    How a float visualization is rendered to 8-bit: scaled onto 0-1 with a
+    range, optionally inverted, then onto 0-255.
+
+    :param mode: Whether ``minimum`` and ``maximum`` are absolute values or
+        percentages of pixels cut from each end.
+    :param minimum: Lower bound, or percentage cut from the low end.
+    :param maximum: Upper bound, or percentage cut from the high end.
+    :param invert: Invert the scale after normalising (version 2 behaviour for
+        slope gradient and negative openness, where high values render dark).
+    """
+
+    mode: RangeMode
+    minimum: float
+    maximum: float
+    invert: bool = False
+
+    def __post_init__(self) -> None:
+        validate_range(self.mode, self.minimum, self.maximum)
 
 
 def to_8bit(array: NDArray[np.float32], stretch: Stretch) -> NDArray[np.uint8]:
     """
-    Convert a float visualization to 8-bit: normalize with the stretch, then byte
-    scale 0–255 with NaN encoded as 255 (legacy semantics).
+    Render a float visualization to 8-bit with a stretch.
 
     :param array: 2D float visualization with NaN as nodata. Not modified.
-    :param stretch: The stretch specification; each visualization config carries a
-        suitable default as ``EIGHT_BIT_STRETCH``.
-    :returns: The uint8 array.
+    :param stretch: The stretch; each visualization config carries a suitable
+        default as ``EIGHT_BIT_STRETCH``.
+    :returns: The uint8 array, with NaN encoded as 255.
     """
-    if stretch.mode == StretchMode.VALUE:
-        normalized = _normalize_linear(array, stretch.minimum, stretch.maximum)
-    else:
-        normalized = _normalize_percent(array, stretch.minimum, stretch.maximum)
+    normalised = normalise(array, stretch.mode, stretch.minimum, stretch.maximum)
     if stretch.invert:
-        normalized = 1 - normalized
-    return _byte_scale(normalized, c_min=0, c_max=1)
+        normalised = 1 - normalised
+    return byte_scale(normalised)

@@ -6,6 +6,8 @@ it cannot: that the outputs are well-formed and match the compute result.
 
 from __future__ import annotations
 
+from typing import get_args
+
 import numpy as np
 import pytest
 
@@ -23,6 +25,7 @@ from rvt.visualization import (
     SkyIllumination,
     SkyViewFactor,
     SlopeAspect,
+    VisualizationConfig,
 )
 
 DEM_NAME = "dem"
@@ -45,6 +48,12 @@ ALL_CONFIGS: list[Visualization] = [
 
 # Members with no legacy 8-bit form.
 FLOAT_ONLY = {("SlopeAspect", "aspect"), ("ShadowHorizon", "horizon")}
+
+
+def test_all_configs_covers_every_visualization() -> None:
+    assert {type(config) for config in ALL_CONFIGS} == set(
+        get_args(VisualizationConfig)
+    )
 
 
 def _identify(config: Visualization) -> str:

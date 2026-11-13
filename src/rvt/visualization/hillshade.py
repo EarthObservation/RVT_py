@@ -18,7 +18,7 @@ from rvt.core import (
     validate_dem_and_resolution,
     validate_vertical_exaggeration,
 )
-from rvt.stretch import Stretch, StretchMode
+from rvt.stretch import RangeMode, Stretch
 from rvt.visualization.slope import SlopeUnits, _slope_aspect
 
 
@@ -32,7 +32,7 @@ class Hillshade(Visualization[NDArray[np.float32]]):
     :param vertical_exaggeration: Factor the DEM heights are multiplied by.
     """
 
-    EIGHT_BIT_STRETCH: ClassVar[Stretch] = Stretch(StretchMode.VALUE, 0.0, 1.0)
+    EIGHT_BIT_STRETCH: ClassVar[Stretch] = Stretch(RangeMode.VALUE, 0.0, 1.0)
     TILEABLE: ClassVar[bool] = True
 
     sun_azimuth: float = 315.0

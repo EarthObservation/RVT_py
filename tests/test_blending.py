@@ -8,9 +8,9 @@ from rvt.blending import (
     BlendLayer,
     BlendMode,
     ImageSource,
-    Normalization,
-    NormalizationMode,
+    Normalisation,
     PositiveOpennessSource,
+    RangeMode,
     SkyViewFactorSource,
     SlopeGradientSource,
     VisualizationSource,
@@ -23,7 +23,7 @@ from tests.conftest import read_golden_array, read_input_dem
 RESOLUTION = Resolution(1.0, 1.0)
 
 # The goldens were rendered from legacy float64 sky-view factor arrays; the new
-# compute layer is float32-only (ticket 06), and the VALUE 0.7-1.0 normalization
+# compute layer is float32-only (ticket 06), and the VALUE 0.7-1.0 normalisation
 # amplifies that last-bit difference near its lower bound. Absolute error stays
 # within one float32 ulp of the 0-1 render scale.
 FLOAT_ABSOLUTE_TOLERANCE = 1e-6
@@ -44,19 +44,19 @@ def _custom_combination() -> BlendCombination:
         layers=(
             BlendLayer(
                 source=VisualizationSource(Hillshade()),
-                normalization=Normalization(NormalizationMode.PERCENT, 2.0, 3.0),
+                normalisation=Normalisation(RangeMode.PERCENT, 2.0, 3.0),
                 blend_mode=BlendMode.MULTIPLY,
                 opacity=60.0,
             ),
             BlendLayer(
                 source=SlopeGradientSource(),
-                normalization=Normalization(NormalizationMode.VALUE, 0.0, 50.0),
+                normalisation=Normalisation(RangeMode.VALUE, 0.0, 50.0),
                 blend_mode=BlendMode.OVERLAY,
                 opacity=50.0,
             ),
             BlendLayer(
                 source=SkyViewFactorSource(),
-                normalization=Normalization(NormalizationMode.VALUE, 0.7, 1.0),
+                normalisation=Normalisation(RangeMode.VALUE, 0.7, 1.0),
                 blend_mode=BlendMode.NORMAL,
                 opacity=100.0,
             ),
@@ -150,24 +150,24 @@ def test_does_not_mutate_input_dem() -> None:
 
 
 def test_does_not_mutate_layer_input_images() -> None:
-    rng = np.random.default_rng(42)
-    slope_like = (rng.random((8, 8)) * 60).astype(np.float32)
+    random_generator = np.random.default_rng(42)
+    slope_like = (random_generator.random((8, 8)) * 60).astype(np.float32)
     slope_like[0, 0] = np.nan
-    base_like = rng.random((8, 8)).astype(np.float32)
+    base_like = random_generator.random((8, 8)).astype(np.float32)
     slope_before = slope_like.copy()
     base_before = base_like.copy()
     combination = BlendCombination(
         name="images",
         layers=(
             BlendLayer(
-                source=ImageSource(slope_like, inverts_normalization=True),
-                normalization=Normalization(NormalizationMode.VALUE, 0.0, 50.0),
+                source=ImageSource(slope_like, inverts_normalisation=True),
+                normalisation=Normalisation(RangeMode.VALUE, 0.0, 50.0),
                 blend_mode=BlendMode.OVERLAY,
                 opacity=50.0,
             ),
             BlendLayer(
                 source=ImageSource(base_like),
-                normalization=Normalization(NormalizationMode.VALUE, 0.0, 1.0),
+                normalisation=Normalisation(RangeMode.VALUE, 0.0, 1.0),
             ),
         ),
     )
@@ -180,23 +180,23 @@ def test_does_not_mutate_layer_input_images() -> None:
 
 def test_rejects_invalid_opacity() -> None:
     source = ImageSource(np.zeros((2, 2), dtype=np.float32))
-    normalization = Normalization(NormalizationMode.VALUE, 0.0, 1.0)
+    normalisation = Normalisation(RangeMode.VALUE, 0.0, 1.0)
 
     with pytest.raises(ValueError):
-        BlendLayer(source=source, normalization=normalization, opacity=-1.0)
+        BlendLayer(source=source, normalisation=normalisation, opacity=-1.0)
     with pytest.raises(ValueError):
-        BlendLayer(source=source, normalization=normalization, opacity=100.5)
+        BlendLayer(source=source, normalisation=normalisation, opacity=100.5)
 
 
-def test_rejects_invalid_normalization() -> None:
+def test_rejects_invalid_normalisation() -> None:
     with pytest.raises(ValueError):
-        Normalization(NormalizationMode.VALUE, 1.0, 1.0)
+        Normalisation(RangeMode.VALUE, 1.0, 1.0)
     with pytest.raises(ValueError):
-        Normalization(NormalizationMode.VALUE, 2.0, 1.0)
+        Normalisation(RangeMode.VALUE, 2.0, 1.0)
     with pytest.raises(ValueError):
-        Normalization(NormalizationMode.PERCENT, -1.0, 3.0)
+        Normalisation(RangeMode.PERCENT, -1.0, 3.0)
     with pytest.raises(ValueError):
-        Normalization(NormalizationMode.PERCENT, 60.0, 50.0)
+        Normalisation(RangeMode.PERCENT, 60.0, 50.0)
 
 
 def test_rejects_empty_combination() -> None:
@@ -264,7 +264,7 @@ def test_blend_mode_soft_light() -> None:
     )
 
 
-def test_blend_mode_luminosity_gray_background_returns_active_luminance() -> None:
+def test_blend_mode_luminosity_grey_background_returns_active_luminance() -> None:
     active = np.array([[0.2, 0.8]], dtype=np.float32)
     background = np.array([[0.5, 0.5]], dtype=np.float32)
 
@@ -289,9 +289,9 @@ def test_blend_mode_luminosity_rgb_background_shifts_channels() -> None:
 
 
 def test_blend_modes_do_not_mutate_inputs() -> None:
-    rng = np.random.default_rng(7)
-    active = rng.random((6, 6)).astype(np.float32)
-    background = rng.random((6, 6)).astype(np.float32)
+    random_generator = np.random.default_rng(7)
+    active = random_generator.random((6, 6)).astype(np.float32)
+    background = random_generator.random((6, 6)).astype(np.float32)
     active_before = active.copy()
     background_before = background.copy()
 
@@ -302,10 +302,10 @@ def test_blend_modes_do_not_mutate_inputs() -> None:
     np.testing.assert_array_equal(background, background_before)
 
 
-def test_normalization_inverts_for_slope_and_negative_openness_sources() -> None:
+def test_normalisation_inverts_for_slope_and_negative_openness_sources() -> None:
     from rvt.blending import NegativeOpennessSource
 
-    assert SlopeGradientSource().inverts_normalization
-    assert NegativeOpennessSource().inverts_normalization
-    assert not SkyViewFactorSource().inverts_normalization
-    assert not PositiveOpennessSource().inverts_normalization
+    assert SlopeGradientSource().inverts_normalisation
+    assert NegativeOpennessSource().inverts_normalisation
+    assert not SkyViewFactorSource().inverts_normalisation
+    assert not PositiveOpennessSource().inverts_normalisation

@@ -1,5 +1,5 @@
 """
-Coloring of normalized grayscale images with matplotlib color ramps.
+Colouring of normalised greyscale images with matplotlib colour ramps.
 """
 
 from __future__ import annotations
@@ -17,10 +17,10 @@ _TRUNCATION_SAMPLES = 100
 
 
 @dataclass(frozen=True)
-class ColorRamp:
+class ColourRamp:
     """
     A matplotlib colormap, optionally cut to a sub-range, applied to a
-    normalized (0-1) grayscale image to produce a bands-first RGB image.
+    normalised (0-1) greyscale image to produce a bands-first RGB image.
 
     :param name: Matplotlib colormap name
         (https://matplotlib.org/stable/users/explain/colors/colormaps.html).
@@ -53,20 +53,20 @@ class ColorRamp:
                 f" and '{maximum}'!"
             )
 
-    def apply(self, gray_scale: NDArray[np.floating]) -> NDArray[np.float64]:
+    def apply(self, grey_scale: NDArray[np.floating]) -> NDArray[np.float64]:
         """
-        Color a normalized grayscale image (legacy ``gray_scale_to_color_ramp``
+        Colour a normalised greyscale image (legacy ``gray_scale_to_color_ramp``
         with float RGB output, ported verbatim).
 
-        :param gray_scale: Normalized 2D grayscale image on the 0-1 range.
-            NaN pixels map to the colormap's "bad" color (black). Not
+        :param grey_scale: Normalised 2D greyscale image on the 0-1 range.
+            NaN pixels map to the colormap's "bad" colour (black). Not
             modified.
         :returns: Bands-first RGB float array on the 0-1 range.
         """
-        color_map: Colormap = colormaps[self.name]
+        colour_map: Colormap = colormaps[self.name]
         if self.minimum_cut is not None or self.maximum_cut is not None:
-            color_map = _truncate_colormap(color_map, *self._resolved_cuts())
-        rgba = np.asarray(color_map(gray_scale))
+            colour_map = _truncate_colormap(colour_map, *self._resolved_cuts())
+        rgba = np.asarray(colour_map(grey_scale))
         return rgba.transpose(2, 0, 1)[:3, ...]
 
     def _resolved_cuts(self) -> tuple[float, float]:
@@ -76,9 +76,11 @@ class ColorRamp:
         return minimum, maximum
 
 
-def _truncate_colormap(color_map: Colormap, minimum: float, maximum: float) -> Colormap:
+def _truncate_colormap(
+    colour_map: Colormap, minimum: float, maximum: float
+) -> Colormap:
     """Legacy ``truncate_colormap``, ported verbatim (100-sample resampling)."""
     return LinearSegmentedColormap.from_list(
-        f"trunc({color_map.name},{minimum:.2f},{maximum:.2f})",
-        color_map(np.linspace(minimum, maximum, _TRUNCATION_SAMPLES)),
+        f"trunc({colour_map.name},{minimum:.2f},{maximum:.2f})",
+        colour_map(np.linspace(minimum, maximum, _TRUNCATION_SAMPLES)),
     )

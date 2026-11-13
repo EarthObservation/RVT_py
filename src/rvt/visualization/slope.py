@@ -18,7 +18,7 @@ from rvt.core import (
     validate_dem_and_resolution,
     validate_vertical_exaggeration,
 )
-from rvt.stretch import Stretch, StretchMode
+from rvt.stretch import RangeMode, Stretch
 
 
 class SlopeUnits(StrEnum):
@@ -47,7 +47,7 @@ class SlopeAspectResult(NamedTuple):
 def _roll_fill_nans(
     dem: NDArray[np.float32], shift: int, axis: int
 ) -> NDArray[np.float32]:
-    """Roll the array, replacing NaNs the roll introduced with the source values (edge padding)."""
+    """Shift the DEM by one pixel; where that brings in a NaN, keep the pixel's own height."""
     rolled = np.roll(dem, shift, axis=axis)
     introduced_nan = np.isnan(rolled) != np.isnan(dem)
     rolled[introduced_nan] = dem[introduced_nan]
@@ -61,32 +61,35 @@ def _slope_aspect(
     vertical_exaggeration: float,
 ) -> SlopeAspectResult:
     """
-    Legacy slope/aspect math, ported verbatim for golden-master parity.
+    Compute slope and aspect from central differences of the DEM. Ported from
+    version 2 without changing the arithmetic, for golden-master parity.
     """
     dem = dem.astype(np.float32)
     nan_mask = np.isnan(dem)
     dem = np.pad(array=dem, pad_width=1, mode="edge")
     dem = dem * vertical_exaggeration
 
-    dzdx = (
+    # Height change per map unit along each axis. Version 2's signs (left
+    # minus right, below minus above) are what the aspect formula expects.
+    x_gradient = (
         (_roll_fill_nans(dem, 1, axis=1) - _roll_fill_nans(dem, -1, axis=1)) / 2
     ) / resolution.x
-    dzdy = (
+    y_gradient = (
         (_roll_fill_nans(dem, -1, axis=0) - _roll_fill_nans(dem, 1, axis=0)) / 2
     ) / resolution.y
-    tan_slope = np.sqrt(dzdx**2 + dzdy**2)
+    slope_tangent = np.sqrt(x_gradient**2 + y_gradient**2)
 
     match units:
         case SlopeUnits.PERCENT:
-            slope = tan_slope * 100
+            slope = slope_tangent * 100
         case SlopeUnits.DEGREE:
-            slope = np.rad2deg(np.arctan(tan_slope))
+            slope = np.rad2deg(np.arctan(slope_tangent))
         case SlopeUnits.RADIAN:
-            slope = np.arctan(tan_slope)
+            slope = np.arctan(slope_tangent)
 
-    # Where dzdy is zero nudge it, for numeric stability of the quadrant computation.
-    dzdy[dzdy == 0] = 10e-9
-    aspect = np.arctan2(dzdx, dzdy)
+    # A zero y-gradient is nudged off zero so arctan2 picks a stable quadrant.
+    y_gradient[y_gradient == 0] = 10e-9
+    aspect = np.arctan2(x_gradient, y_gradient)
     if units == SlopeUnits.DEGREE:
         aspect = np.rad2deg(aspect)
 
@@ -108,7 +111,7 @@ class SlopeAspect(Visualization[SlopeAspectResult]):
 
     # Legacy 8-bit slope is stretched over degrees 0-51 and inverted (steep is dark).
     EIGHT_BIT_STRETCH: ClassVar[Stretch] = Stretch(
-        StretchMode.VALUE, 0.0, 51.0, invert=True
+        RangeMode.VALUE, 0.0, 51.0, invert=True
     )
     TILEABLE: ClassVar[bool] = True
 

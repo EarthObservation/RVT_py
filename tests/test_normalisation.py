@@ -4,11 +4,11 @@ import numpy as np
 import pytest
 from numpy.typing import NDArray
 
-from rvt.blending import Normalization, NormalizationMode
-from rvt.blending.normalization import (
+from rvt.blending import Normalisation, RangeMode
+from rvt.blending.normalisation import (
     _scale_strict_0_to_1,
     _scale_within_0_and_1,
-    normalize_image,
+    normalise_image,
     scale_0_to_1,
 )
 
@@ -16,10 +16,10 @@ from rvt.blending.normalization import (
 def test_apply_value_mode_clips_and_stretches() -> None:
     image = np.array([-1.0, 0.0, 5.0, 10.0, 11.0], dtype=np.float64)
 
-    normalized = Normalization(NormalizationMode.VALUE, 0.0, 10.0).apply(image)
+    normalised = Normalisation(RangeMode.VALUE, 0.0, 10.0).apply(image)
 
-    np.testing.assert_allclose(normalized, [0.0, 0.0, 0.5, 1.0, 1.0])
-    assert normalized.dtype == np.float32
+    np.testing.assert_allclose(normalised, [0.0, 0.0, 0.5, 1.0, 1.0])
+    assert normalised.dtype == np.float32
 
 
 def test_apply_percent_mode_cuts_at_percentiles() -> None:
@@ -27,10 +27,10 @@ def test_apply_percent_mode_cuts_at_percentiles() -> None:
     # (= 100 - 20 upper cutoff) is 8.0, so the stretch is (v - 1) / 7.
     image = np.arange(11, dtype=np.float64)
 
-    normalized = Normalization(NormalizationMode.PERCENT, 10.0, 20.0).apply(image)
+    normalised = Normalisation(RangeMode.PERCENT, 10.0, 20.0).apply(image)
 
     np.testing.assert_allclose(
-        normalized,
+        normalised,
         [0.0, 0.0, 1 / 7, 2 / 7, 3 / 7, 4 / 7, 5 / 7, 6 / 7, 1.0, 1.0, 1.0],
         rtol=1e-6,
     )
@@ -41,9 +41,9 @@ def test_apply_percent_mode_falls_back_to_min_max_when_percentiles_coincide() ->
     # then falls back to nanmin/nanmax, i.e. 0.0 and 10.0.
     image = np.array([0, 5, 5, 5, 5, 5, 5, 5, 5, 5, 10], dtype=np.float64)
 
-    normalized = Normalization(NormalizationMode.PERCENT, 10.0, 20.0).apply(image)
+    normalised = Normalisation(RangeMode.PERCENT, 10.0, 20.0).apply(image)
 
-    np.testing.assert_allclose(normalized, [0.0] + [0.5] * 9 + [1.0])
+    np.testing.assert_allclose(normalised, [0.0] + [0.5] * 9 + [1.0])
 
 
 def test_apply_percent_mode_on_constant_image_yields_nan() -> None:
@@ -52,16 +52,16 @@ def test_apply_percent_mode_on_constant_image_yields_nan() -> None:
     image = np.full((2, 2), 5.0, dtype=np.float64)
 
     with np.errstate(invalid="ignore"):
-        normalized = Normalization(NormalizationMode.PERCENT, 10.0, 20.0).apply(image)
+        normalised = Normalisation(RangeMode.PERCENT, 10.0, 20.0).apply(image)
 
-    assert np.all(np.isnan(normalized))
+    assert np.all(np.isnan(normalised))
 
 
 def test_apply_propagates_nan() -> None:
     image = np.array([0.0, np.nan, 10.0], dtype=np.float64)
 
-    value = Normalization(NormalizationMode.VALUE, 0.0, 10.0).apply(image)
-    percent = Normalization(NormalizationMode.PERCENT, 0.0, 0.0).apply(image)
+    value = Normalisation(RangeMode.VALUE, 0.0, 10.0).apply(image)
+    percent = Normalisation(RangeMode.PERCENT, 0.0, 0.0).apply(image)
 
     np.testing.assert_array_equal(np.isnan(value), [False, True, False])
     np.testing.assert_array_equal(np.isnan(percent), [False, True, False])
@@ -71,41 +71,41 @@ def test_apply_does_not_mutate_input() -> None:
     image = np.array([-1.0, 0.0, 5.0, 11.0], dtype=np.float64)
     original = image.copy()
 
-    Normalization(NormalizationMode.VALUE, 0.0, 10.0).apply(image)
-    Normalization(NormalizationMode.PERCENT, 10.0, 20.0).apply(image)
+    Normalisation(RangeMode.VALUE, 0.0, 10.0).apply(image)
+    Normalisation(RangeMode.PERCENT, 10.0, 20.0).apply(image)
 
     np.testing.assert_array_equal(image, original)
 
 
 def test_rejects_invalid_bounds() -> None:
     with pytest.raises(ValueError):
-        Normalization(NormalizationMode.VALUE, 1.0, 1.0)
+        Normalisation(RangeMode.VALUE, 1.0, 1.0)
     with pytest.raises(ValueError):
-        Normalization(NormalizationMode.VALUE, 2.0, 1.0)
+        Normalisation(RangeMode.VALUE, 2.0, 1.0)
     with pytest.raises(ValueError):
-        Normalization(NormalizationMode.PERCENT, -1.0, 3.0)
+        Normalisation(RangeMode.PERCENT, -1.0, 3.0)
     with pytest.raises(ValueError):
-        Normalization(NormalizationMode.PERCENT, 3.0, -1.0)
+        Normalisation(RangeMode.PERCENT, 3.0, -1.0)
     with pytest.raises(ValueError):
-        Normalization(NormalizationMode.PERCENT, 101.0, 0.0)
+        Normalisation(RangeMode.PERCENT, 101.0, 0.0)
     with pytest.raises(ValueError):
-        Normalization(NormalizationMode.PERCENT, 0.0, 101.0)
+        Normalisation(RangeMode.PERCENT, 0.0, 101.0)
     with pytest.raises(ValueError):
-        Normalization(NormalizationMode.PERCENT, 60.0, 50.0)
+        Normalisation(RangeMode.PERCENT, 60.0, 50.0)
 
 
-def test_normalize_image_inverts() -> None:
+def test_normalise_image_inverts() -> None:
     image = np.array([0.0, 2.5, 10.0], dtype=np.float64)
-    normalization = Normalization(NormalizationMode.VALUE, 0.0, 10.0)
+    normalisation = Normalisation(RangeMode.VALUE, 0.0, 10.0)
 
     np.testing.assert_allclose(
-        normalize_image(image, normalization, invert=True), [1.0, 0.75, 0.0]
+        normalise_image(image, normalisation, invert=True), [1.0, 0.75, 0.0]
     )
 
 
-class _PassThroughNormalization(Normalization):
+class _PassThroughNormalisation(Normalisation):
     """
-    Test double that skips the 0-1 clip so ``normalize_image``'s rescue
+    Test double that skips the 0-1 clip so ``normalise_image``'s rescue
     branches can be reached at all (see the note on the tests below).
     """
 
@@ -113,44 +113,44 @@ class _PassThroughNormalization(Normalization):
         return image.astype(np.float32)
 
 
-# NOTE: ``Normalization.apply`` always ends with an unconditional clip to 0-1,
-# so the two rescue branches in ``normalize_image`` cannot trigger for any real
-# normalization -- they are a preserved legacy guard. The test double above
+# NOTE: ``Normalisation.apply`` always ends with an unconditional clip to 0-1,
+# so the two rescue branches in ``normalise_image`` cannot trigger for any real
+# normalisation -- they are a preserved legacy guard. The test double above
 # feeds them the out-of-range input the guard was written for, and the assertions
 # pin down the fact that the "rescue" leaves the values untouched: the legacy
 # ``_scale_within_0_and_1`` bounds bug makes its rescaling the identity
 # ``(image - 0) / (1 - 0)``.
-def test_normalize_image_warns_and_rescues_when_result_exceeds_one() -> None:
-    normalization = _PassThroughNormalization(NormalizationMode.VALUE, 0.0, 1.0)
+def test_normalise_image_warns_and_rescues_when_result_exceeds_one() -> None:
+    normalisation = _PassThroughNormalisation(RangeMode.VALUE, 0.0, 1.0)
     image = np.array([0.0, 0.5, 2.0], dtype=np.float32)
 
     with pytest.warns(UserWarning, match="max > 1"):
-        normalized = normalize_image(image, normalization)
+        normalised = normalise_image(image, normalisation)
 
-    np.testing.assert_allclose(normalized, [0.0, 0.5, 2.0])
+    np.testing.assert_allclose(normalised, [0.0, 0.5, 2.0])
 
 
-def test_normalize_image_warns_and_rescues_when_result_below_zero() -> None:
-    normalization = _PassThroughNormalization(NormalizationMode.VALUE, 0.0, 1.0)
+def test_normalise_image_warns_and_rescues_when_result_below_zero() -> None:
+    normalisation = _PassThroughNormalisation(RangeMode.VALUE, 0.0, 1.0)
     image = np.array([-0.5, 0.5], dtype=np.float32)
 
     with pytest.warns(UserWarning, match="min < 0"):
-        normalized = normalize_image(image, normalization)
+        normalised = normalise_image(image, normalisation)
 
-    np.testing.assert_allclose(normalized, [-0.5, 0.5])
+    np.testing.assert_allclose(normalised, [-0.5, 0.5])
 
 
-def test_normalize_image_warns_twice_when_result_leaves_both_bounds() -> None:
-    normalization = _PassThroughNormalization(NormalizationMode.VALUE, 0.0, 1.0)
+def test_normalise_image_warns_twice_when_result_leaves_both_bounds() -> None:
+    normalisation = _PassThroughNormalisation(RangeMode.VALUE, 0.0, 1.0)
     image = np.array([-0.5, 2.0], dtype=np.float32)
 
     with pytest.warns(UserWarning) as records:
-        normalized = normalize_image(image, normalization)
+        normalised = normalise_image(image, normalisation)
 
     messages = [str(record.message) for record in records]
     assert any("max > 1" in message for message in messages)
     assert any("min < 0" in message for message in messages)
-    np.testing.assert_allclose(normalized, [-0.5, 2.0])
+    np.testing.assert_allclose(normalised, [-0.5, 2.0])
 
 
 def test_scale_0_to_1_passes_through_already_scaled_image() -> None:

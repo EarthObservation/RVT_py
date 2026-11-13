@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import StrEnum, auto
-from typing import Any, ClassVar, NamedTuple
+from typing import ClassVar, NamedTuple
 
 import numpy as np
 from numpy.typing import NDArray
@@ -21,7 +21,8 @@ from rvt.core import (
     validate_dem_and_resolution,
     validate_vertical_exaggeration,
 )
-from rvt.stretch import Stretch, StretchMode
+from rvt.stretch import RangeMode, Stretch
+from rvt.visualization._horizon_search import DirectionSearch, horizon_searches
 from rvt.visualization.slope import SlopeUnits, _slope_aspect
 
 _PYRAMID_SCALE = 2
@@ -37,190 +38,154 @@ class SkyModel(StrEnum):
     UNIFORM = auto()
 
 
-class _DirectionSearch(NamedTuple):
-    """Horizon search offsets for one azimuth: np.roll shifts and their distances."""
+class _PoolingWindow(NamedTuple):
+    """
+    The row and column offsets, relative to a coarse pixel, of the fine pixels
+    it pools: ``first_offset`` to ``last_offset`` inclusive.
+    """
 
-    azimuth: float
-    shifts: list[tuple[int, int]]
-    distances: NDArray[np.float64]
+    first_offset: int
+    last_offset: int
 
 
 class _PyramidLevel(NamedTuple):
-    """One DEM pyramid level with its per-direction horizon search offsets."""
+    """One DEM pyramid level with the horizon search offsets used on it."""
 
-    dem: NDArray[Any]
-    searches: list[_DirectionSearch]
-    line_indices: NDArray[Any]
-    column_indices: NDArray[Any]
+    dem: NDArray[np.floating]
+    searches: list[DirectionSearch]
+    row_indices: NDArray[np.int_]
+    column_indices: NDArray[np.int_]
 
 
 class _SkyIlluminationOutputs(NamedTuple):
-    """Internal outputs of the shared sky-illumination core."""
-
     illumination: NDArray[np.float32] | None
     shadow: NDArray[np.float32] | None
     horizon: NDArray[np.float32] | None
 
 
-def _horizon_shift_vector(
-    num_directions: int, radius_pixels: float, min_radius: float
-) -> list[_DirectionSearch]:
-    """Legacy horizon search-movement construction, ported verbatim for parity."""
-    angles = (2 * np.pi / num_directions) * np.arange(num_directions)
-    x = np.cos(angles)
-    y = np.sin(angles)
-    # The legacy code keys the shifts by the azimuth rounded to one decimal and
-    # later derives the direction angle from that rounded value; keep both quirks.
-    rounded_azimuths = np.round(np.degrees(angles), decimals=1)
-
-    # A finer range of radii; the added constant avoids starting at (0, 0).
-    scale = 3.0
-    radii = np.arange((radius_pixels - min_radius) * scale + 1) / scale + min_radius
-
-    searches = []
-    for i in range(num_directions):
-        x_int = np.round(x[i] * radii, decimals=0)
-        y_int = np.round(y[i] * radii, decimals=0)
-        # Deduplicate the rounded points via a set of complex numbers.
-        coord_complex = set(x_int + 1j * y_int)
-        shift_pairs = np.array([(k.real, k.imag) for k in coord_complex]).astype(int)
-        distance = np.sqrt(np.sum(shift_pairs**2, axis=1))
-        sort_index = np.argsort(distance)
-        searches.append(
-            _DirectionSearch(
-                azimuth=float(rounded_azimuths[i]),
-                shifts=[(k[0], k[1]) for k in shift_pairs[sort_index]],
-                distances=distance[sort_index],
-            )
-        )
-    return searches
+def _pooling_window(pyramid_scale: int) -> _PoolingWindow:
+    half_scale = int(np.floor(pyramid_scale / 2.0))
+    first_offset = 1 - half_scale if pyramid_scale % 2 == 0 else -half_scale
+    return _PoolingWindow(first_offset=first_offset, last_offset=half_scale)
 
 
-def _horizon_generate_coarse_dem(
-    dem_fine: NDArray[Any],
+def _coarser_level(
+    dem: NDArray[np.floating],
     pyramid_scale: int,
-    conv_from: int,
-    conv_to: int,
-    max_radius: int,
-) -> NDArray[Any]:
-    """Legacy max-pooling downsampling of one pyramid level, ported verbatim."""
-    # First reduce the size for the edge required for horizon search.
-    dem_fine = dem_fine[max_radius:-max_radius, max_radius:-max_radius]
+    window: _PoolingWindow,
+    edge_width: int,
+) -> NDArray[np.floating]:
+    """
+    Downsample one pyramid level by ``pyramid_scale`` with max pooling, so the
+    coarse level keeps the highest point of every block. Ported from version 2
+    without changing the arithmetic, for golden-master parity.
+    """
+    # Remove the edge that was added for the horizon search.
+    dem = dem[edge_width:-edge_width, edge_width:-edge_width]
 
-    number_of_columns_fine = dem_fine.shape[1]
-    number_of_lines_fine = dem_fine.shape[0]
-    number_of_lines_coarse = int(np.floor(number_of_lines_fine / pyramid_scale)) + 1
-    number_of_columns_coarse = int(np.floor(number_of_columns_fine / pyramid_scale)) + 1
-    # The corner points must fit in the new grid, so pad columns to the right and
-    # lines below until n_coarse = pyramid_scale * n_fine + 1 holds.
-    modulo_columns = number_of_columns_fine % pyramid_scale
-    pad_columns = 0
-    if modulo_columns != 1:
-        pad_columns = np.abs(1 - modulo_columns)
-    modulo_lines = number_of_lines_fine % pyramid_scale
-    pad_lines = 0
-    if modulo_lines != 1:
-        pad_lines = np.abs(1 - modulo_lines)
-    # Extending only right and below, so edge padding is artefact-free here.
-    dem_fine = np.pad(dem_fine, ((0, pad_lines), (0, pad_columns)), mode="edge")
+    row_count, column_count = dem.shape
+    coarse_row_count = int(np.floor(row_count / pyramid_scale)) + 1
+    coarse_column_count = int(np.floor(column_count / pyramid_scale)) + 1
+    # The corner points must fit the coarse grid, so pad rows below and columns
+    # to the right until each count is a multiple of the scale plus one.
+    row_remainder = row_count % pyramid_scale
+    pad_rows = 0 if row_remainder == 1 else np.abs(1 - row_remainder)
+    column_remainder = column_count % pyramid_scale
+    pad_columns = 0 if column_remainder == 1 else np.abs(1 - column_remainder)
+    # Padding only right and below, so edge padding adds no artefacts here.
+    dem = np.pad(dem, ((0, pad_rows), (0, pad_columns)), mode="edge")
 
-    # Pad the data to support the rolling window of the convolution.
-    dem_fine = np.pad(
-        dem_fine, ((-conv_from, conv_to), (-conv_from, conv_to)), mode="symmetric"
-    )
+    # Pad so the pooling window also fits around the border pixels.
+    window_padding = (-window.first_offset, window.last_offset)
+    dem = np.pad(dem, (window_padding, window_padding), mode="symmetric")
 
-    # Convolution (keep maximum).
-    dem_convolve = np.zeros(dem_fine.shape)
-    for i in np.arange(pyramid_scale) + conv_from:
-        for j in np.arange(pyramid_scale) + conv_from:
-            dem_convolve = np.maximum(
-                dem_convolve, np.roll(dem_fine, (i, j), axis=(0, 1))
+    # Max pooling. Starting from zeros also clips negative heights to 0
+    # (version 2 behaviour, kept for parity).
+    pooled = np.zeros(dem.shape)
+    for row_shift in np.arange(pyramid_scale) + window.first_offset:
+        for column_shift in np.arange(pyramid_scale) + window.first_offset:
+            pooled = np.maximum(
+                pooled, np.roll(dem, (row_shift, column_shift), axis=(0, 1))
             )
-    # Divide by pyramid_scale to account for the change of resolution
-    # (important for the angle computation later on).
-    dem_convolve = dem_convolve / pyramid_scale
+    # Distances on the coarse level count coarse pixels, so heights shrink by
+    # the same scale to keep every elevation angle unchanged.
+    pooled = pooled / pyramid_scale
 
-    # Keep only the convoluted points that survive the scale change; the slice end
-    # is one past the last index so the last point is really included.
-    dem_coarse = dem_convolve[
-        -conv_from : (number_of_lines_coarse * pyramid_scale + 1) : pyramid_scale,
-        -conv_from : (number_of_columns_coarse * pyramid_scale + 1) : pyramid_scale,
+    # Keep one pooled pixel per block; each slice end is one past the last
+    # index so the last block is included.
+    coarse_dem = pooled[
+        -window.first_offset : (coarse_row_count * pyramid_scale + 1) : pyramid_scale,
+        -window.first_offset : (
+            coarse_column_count * pyramid_scale + 1
+        ) : pyramid_scale,
     ]
 
-    # Final padding to enable searching the horizon over the edge: constant at the
-    # minimal height so it never becomes the horizon (data-dependent legacy quirk;
-    # an all-NaN-adjacent DEM minimum poisons the whole level).
-    dem_coarse = np.pad(
-        dem_coarse,
-        ((max_radius, max_radius), (max_radius, max_radius)),
+    # Add an edge for the next horizon search, at the lowest height so it never
+    # becomes the horizon. A NaN anywhere makes that minimum NaN and poisons the
+    # whole level (version 2 behaviour, kept for parity).
+    return np.pad(
+        coarse_dem,
+        ((edge_width, edge_width), (edge_width, edge_width)),
         mode="constant",
-        constant_values=dem_coarse.min(),
+        constant_values=coarse_dem.min(),
     )
 
-    return dem_coarse
 
-
-def _horizon_generate_pyramids(
+def _build_pyramid(
     dem: NDArray[np.float32],
-    num_directions: int,
-    max_fine_radius: int,
-    max_pyramid_radius: int,
+    direction_count: int,
+    maximum_fine_radius: int,
+    maximum_level_radius: int,
     pyramid_scale: int,
 ) -> list[_PyramidLevel]:
-    """Legacy DEM pyramid construction for horizon search, ported verbatim."""
-    # In levels above 0 the search starts at the first radius whose fine-level
-    # distance is only representable at the coarser resolution.
-    min_pyramid_radius = int(np.floor(max_pyramid_radius / pyramid_scale)) + 1
+    """
+    Build the DEM pyramid for a long-distance horizon search: each level is
+    ``pyramid_scale`` times coarser, and searches at most
+    ``maximum_level_radius`` of its own pixels, so far terrain is searched on
+    coarse levels at a fraction of the cost. Ported from version 2 without
+    changing the arithmetic, for golden-master parity.
+    """
+    window = _pooling_window(pyramid_scale)
+    # Above level 0 the search starts at the first radius the finer level
+    # could not reach.
+    coarse_minimum_radius = int(np.floor(maximum_level_radius / pyramid_scale)) + 1
 
-    conv_to = int(np.floor(pyramid_scale / 2.0))
-    if (pyramid_scale % 2) == 0:
-        conv_from = 1 - conv_to
-    else:
-        conv_from = -conv_to
-
-    # Determine the number of levels and the last radius used in the highest level.
-    pyramid_levels = 0
-    last_radius = float(max_fine_radius)
-    work = True
-    while work:
-        remaining_radius = max_fine_radius / pyramid_scale**pyramid_levels
-        if remaining_radius > max_pyramid_radius:
-            pyramid_levels = pyramid_levels + 1
-        else:
-            work = False
-            last_radius = np.round(
-                max_fine_radius / pyramid_scale**pyramid_levels, decimals=0
-            )
+    top_level = 0
+    while maximum_fine_radius / pyramid_scale**top_level > maximum_level_radius:
+        top_level = top_level + 1
+    top_level_radius = np.round(
+        maximum_fine_radius / pyramid_scale**top_level, decimals=0
+    )
 
     pyramid = []
-    dem_coarse = dem
-    for level in range(pyramid_levels + 1):
-        # Level 0 uses a different minimal radius than the rest of the levels.
+    coarser_dem = dem
+    for level in range(top_level + 1):
         if level == 0:
-            min_radius = 1
-            dem_fine = np.copy(
+            minimum_radius = 1
+            level_dem = np.copy(
                 np.pad(
-                    dem, max_pyramid_radius, mode="constant", constant_values=dem.min()
+                    dem,
+                    maximum_level_radius,
+                    mode="constant",
+                    constant_values=dem.min(),
                 )
             )
         else:
-            min_radius = min_pyramid_radius - 1
-            dem_fine = np.copy(dem_coarse)
-        # The last level uses a different maximal radius than the rest of the levels.
-        if level == pyramid_levels:
-            max_radius = last_radius
-        else:
-            max_radius = max_pyramid_radius
-        searches = _horizon_shift_vector(num_directions, max_radius, min_radius)
-        dem_coarse = _horizon_generate_coarse_dem(
-            dem_fine, pyramid_scale, conv_from, conv_to, max_pyramid_radius
+            minimum_radius = coarse_minimum_radius - 1
+            level_dem = np.copy(coarser_dem)
+        maximum_radius = (
+            top_level_radius if level == top_level else maximum_level_radius
+        )
+        searches = horizon_searches(direction_count, maximum_radius, minimum_radius)
+        coarser_dem = _coarser_level(
+            level_dem, pyramid_scale, window, maximum_level_radius
         )
         pyramid.append(
             _PyramidLevel(
-                dem=dem_fine,
+                dem=level_dem,
                 searches=searches,
-                line_indices=np.arange(dem_fine.shape[0]),
-                column_indices=np.arange(dem_fine.shape[1]),
+                row_indices=np.arange(level_dem.shape[0], dtype=np.int_),
+                column_indices=np.arange(level_dem.shape[1], dtype=np.int_),
             )
         )
 
@@ -240,161 +205,158 @@ def _compute_sky_illumination(
     vertical_exaggeration: float,
 ) -> _SkyIlluminationOutputs:
     """
-    Legacy ``sky_illumination`` math, ported verbatim for golden-master parity.
+    Version 2's ``sky_illumination``, ported without changing the arithmetic
+    for golden-master parity.
 
-    Reproduced quirks: the overcast result is divided by its own maximum
-    (data-dependent), the uniform+shadow blend skips the /pi normalisation the
-    plain uniform result gets, direction angles are the azimuths rounded to one
-    decimal, the horizon slopes ignore the map resolution (pixel distances), and a
-    DEM containing NaN poisons the pyramid padding (``dem.min()`` is NaN) so the
-    illumination and horizon come out all-NaN while the binary shadow is all zeros.
+    Version 2 quirks reproduced here: the overcast result is divided by its own
+    maximum (so it depends on the data), the uniform-plus-shadow blend skips the
+    division by pi the plain uniform result gets, direction angles are the
+    azimuths rounded to one decimal, the horizon slopes ignore the map
+    resolution (distances are in pixels), and a DEM containing NaN poisons the
+    pyramid padding (``dem.min()`` is NaN), so the illumination and horizon come
+    out all-NaN while the binary shadow is all zeros.
     """
     pyramid_scale = _PYRAMID_SCALE
-    max_pyramid_radius = _MAXIMUM_PYRAMID_RADIUS
+    maximum_level_radius = _MAXIMUM_PYRAMID_RADIUS
 
     dem = dem.astype(np.float32)
     dem = dem * vertical_exaggeration
 
     slope, aspect = _slope_aspect(
-        np.pad(dem, max_pyramid_radius, mode="symmetric"),
+        np.pad(dem, maximum_level_radius, mode="symmetric"),
         resolution,
         SlopeUnits.RADIAN,
         vertical_exaggeration=1.0,
     )
 
-    pyramid = _horizon_generate_pyramids(
+    pyramid = _build_pyramid(
         dem,
-        num_directions=directions,
-        max_fine_radius=maximum_fine_radius,
-        max_pyramid_radius=max_pyramid_radius,
+        direction_count=directions,
+        maximum_fine_radius=maximum_fine_radius,
+        maximum_level_radius=maximum_level_radius,
         pyramid_scale=pyramid_scale,
     )
-    number_of_levels = len(pyramid) - 1
-
-    conv_to = int(np.floor(pyramid_scale / 2.0))
-    if (pyramid_scale % 2) == 0:
-        conv_from = 1 - conv_to
-    else:
-        conv_from = -conv_to
-    # Directional halve-resolution for the integration limits.
+    top_level = len(pyramid) - 1
+    window = _pooling_window(pyramid_scale)
+    # Each direction stands for a wedge of the sky; this is half its angle.
     direction_half_angle = np.pi / directions
 
     padded_shape = (
-        dem.shape[0] + 2 * max_pyramid_radius,
-        dem.shape[1] + 2 * max_pyramid_radius,
+        dem.shape[0] + 2 * maximum_level_radius,
+        dem.shape[1] + 2 * maximum_level_radius,
     )
-    uniform_a: NDArray[Any] = np.zeros(padded_shape, dtype=np.float32)
-    uniform_b: NDArray[Any] = np.copy(uniform_a)
-    overcast_c: NDArray[Any] = np.zeros(padded_shape, dtype=np.float32)
-    overcast_d: NDArray[Any] = np.copy(overcast_c)
+    # The four sums of the sky illumination formula, accumulated per direction:
+    # the cosine terms model light from the open sky above the horizon, the
+    # aspect terms model how the slope faces that light.
+    uniform_cosine_sum: NDArray[np.floating] = np.zeros(padded_shape, dtype=np.float32)
+    uniform_aspect_sum: NDArray[np.floating] = np.copy(uniform_cosine_sum)
+    overcast_cosine_sum: NDArray[np.floating] = np.zeros(padded_shape, dtype=np.float32)
+    overcast_aspect_sum: NDArray[np.floating] = np.copy(overcast_cosine_sum)
 
-    # Use the closest pyramid direction as a proxy for the shadow azimuth.
+    # The searched direction closest to the sun stands in for the sun azimuth.
     azimuths = np.array([search.azimuth for search in pyramid[0].searches])
     shadow_direction_index = int(np.argmin(np.abs(azimuths - (360 - shadow_azimuth))))
-    shadow_out: NDArray[Any] | None = None
-    horizon_out: NDArray[Any] | None = None
+    shadow: NDArray[np.floating] | None = None
+    horizon: NDArray[np.floating] | None = None
+    inner = (
+        slice(maximum_level_radius, -maximum_level_radius),
+        slice(maximum_level_radius, -maximum_level_radius),
+    )
 
     for direction_index, direction in enumerate(pyramid[0].searches):
         direction_radians = np.radians(direction.azimuth)
-        # Reset the maximum at each direction.
-        max_slope: NDArray[Any] = (
-            np.zeros(pyramid[number_of_levels].dem.shape, dtype=np.float32) - 1000
+        steepest_slope: NDArray[np.floating] = (
+            np.zeros(pyramid[top_level].dem.shape, dtype=np.float32) - 1000
         )
 
-        for level in reversed(range(number_of_levels + 1)):
-            height = pyramid[level].dem
+        # Search from the coarsest level down, refining the steepest slope at
+        # each finer level.
+        for level in reversed(range(top_level + 1)):
+            level_dem = pyramid[level].dem
             search = pyramid[level].searches[direction_index]
 
-            for radius_index, radius in enumerate(search.distances):
-                shift_index = search.shifts[radius_index]
+            for offset, distance in zip(search.offsets, search.distances, strict=True):
                 elevation_slope = np.maximum(
-                    (np.roll(height, shift_index, axis=(0, 1)) - height) / radius, 0.0
+                    (np.roll(level_dem, offset, axis=(0, 1)) - level_dem) / distance,
+                    0.0,
                 )
-                max_slope = np.maximum(max_slope, elevation_slope)
+                steepest_slope = np.maximum(steepest_slope, elevation_slope)
 
-            # Resample the maximal slope down to the next finer pyramid level.
+            # Resample the steepest slope onto the next finer level.
             if level > 0:
-                lines_fine = pyramid[level - 1].line_indices + (
-                    conv_from + max_pyramid_radius * pyramid_scale - max_pyramid_radius
+                fine_to_coarse_shift = (
+                    window.first_offset
+                    + maximum_level_radius * pyramid_scale
+                    - maximum_level_radius
                 )
-                columns_fine = pyramid[level - 1].column_indices + (
-                    conv_from + max_pyramid_radius * pyramid_scale - max_pyramid_radius
+                fine_rows = pyramid[level - 1].row_indices + fine_to_coarse_shift
+                fine_columns = pyramid[level - 1].column_indices + fine_to_coarse_shift
+                coarse_rows = pyramid[level].row_indices * pyramid_scale
+                coarse_columns = pyramid[level].column_indices * pyramid_scale
+                interpolation = RectBivariateSpline(
+                    coarse_rows, coarse_columns, steepest_slope, kx=1, ky=1
                 )
-                lines_coarse = pyramid[level].line_indices * pyramid_scale
-                columns_coarse = pyramid[level].column_indices * pyramid_scale
-                interpolation_spline = RectBivariateSpline(
-                    lines_coarse, columns_coarse, max_slope, kx=1, ky=1
-                )
-                max_slope = interpolation_spline(lines_fine, columns_fine)
+                steepest_slope = interpolation(fine_rows, fine_columns)
 
-        # Convert to an angle in radians and accumulate the directional output.
-        horizon_angle = np.arctan(max_slope)
-        uniform_a = uniform_a + (np.cos(horizon_angle)) ** 2
-        aspect_term = (
+        horizon_angle = np.arctan(steepest_slope)
+        uniform_cosine_sum = uniform_cosine_sum + (np.cos(horizon_angle)) ** 2
+        aspect_factor = (
             -2 * np.sin(direction_half_angle) * np.cos(direction_radians - aspect)
         )
-        uniform_b = uniform_b + np.maximum(
-            aspect_term
+        uniform_aspect_sum = uniform_aspect_sum + np.maximum(
+            aspect_factor
             * (np.pi / 4.0 - horizon_angle / 2.0 - np.sin(2.0 * horizon_angle) / 4.0),
             0,
         )
         if compute_overcast:
             cosine_cubed = (np.cos(horizon_angle)) ** 3
-            overcast_c = overcast_c + np.maximum(cosine_cubed, 0)
-            overcast_d = overcast_d + np.maximum(
-                aspect_term * (2.0 / 3.0 - np.cos(horizon_angle) + cosine_cubed / 3.0),
+            overcast_cosine_sum = overcast_cosine_sum + np.maximum(cosine_cubed, 0)
+            overcast_aspect_sum = overcast_aspect_sum + np.maximum(
+                aspect_factor
+                * (2.0 / 3.0 - np.cos(horizon_angle) + cosine_cubed / 3.0),
                 0,
             )
         if compute_shadow and direction_index == shadow_direction_index:
-            horizon_out = np.degrees(
-                horizon_angle[
-                    max_pyramid_radius:-max_pyramid_radius,
-                    max_pyramid_radius:-max_pyramid_radius,
-                ]
-            )
-            shadow_out = (horizon_out < shadow_elevation) * 1
+            horizon = np.degrees(horizon_angle[inner])
+            # 1 where the horizon is below the sun, so the pixel is lit.
+            shadow = (horizon < shadow_elevation) * 1
             if shadow_and_horizon_only:
                 return _SkyIlluminationOutputs(
                     illumination=None,
-                    shadow=shadow_out.astype(np.float32),
-                    horizon=horizon_out.astype(np.float32),
+                    shadow=shadow.astype(np.float32),
+                    horizon=horizon.astype(np.float32),
                 )
 
-    # For numeric stability cap uniform_b at pi.
-    uniform_out = direction_half_angle * np.cos(slope) * uniform_a + np.sin(
+    # The aspect sum is capped at pi for numeric stability.
+    uniform = direction_half_angle * np.cos(slope) * uniform_cosine_sum + np.sin(
         slope
-    ) * np.minimum(uniform_b, np.pi)
-    uniform_out = uniform_out[
-        max_pyramid_radius:-max_pyramid_radius, max_pyramid_radius:-max_pyramid_radius
-    ]
+    ) * np.minimum(uniform_aspect_sum, np.pi)
+    uniform = uniform[inner]
 
     if compute_overcast:
-        overcast_out = (2.0 * direction_half_angle / 3.0) * np.cos(
+        overcast = (2.0 * direction_half_angle / 3.0) * np.cos(
             slope
-        ) * overcast_c + np.sin(slope) * overcast_d
-        overcast_out = overcast_out[
-            max_pyramid_radius:-max_pyramid_radius,
-            max_pyramid_radius:-max_pyramid_radius,
-        ]
-        overcast_out = 0.33 * uniform_out + 0.67 * overcast_out
-        overcast_out = overcast_out / overcast_out.max()
+        ) * overcast_cosine_sum + np.sin(slope) * overcast_aspect_sum
+        overcast = overcast[inner]
+        overcast = 0.33 * uniform + 0.67 * overcast
+        overcast = overcast / overcast.max()
         if compute_shadow:
-            assert shadow_out is not None
-            illumination = 0.8 * overcast_out + 0.2 * shadow_out
+            assert shadow is not None
+            illumination = 0.8 * overcast + 0.2 * shadow
         else:
-            illumination = overcast_out
+            illumination = overcast
+    elif compute_shadow:
+        assert shadow is not None
+        # Version 2 quirk: this blend uses the uniform result before its
+        # division by pi.
+        illumination = 0.8 * uniform + 0.2 * shadow
     else:
-        if compute_shadow:
-            assert shadow_out is not None
-            # Legacy quirk: this blend uses the un-normalised uniform result.
-            illumination = 0.8 * uniform_out + 0.2 * shadow_out
-        else:
-            illumination = uniform_out / np.pi
+        illumination = uniform / np.pi
 
     return _SkyIlluminationOutputs(
         illumination=illumination.astype(np.float32),
-        shadow=None if shadow_out is None else shadow_out.astype(np.float32),
-        horizon=None if horizon_out is None else horizon_out.astype(np.float32),
+        shadow=None if shadow is None else shadow.astype(np.float32),
+        horizon=None if horizon is None else horizon.astype(np.float32),
     )
 
 
@@ -414,7 +376,7 @@ class SkyIllumination(Visualization[NDArray[np.float32]]):
     :param vertical_exaggeration: Factor the DEM heights are multiplied by.
     """
 
-    EIGHT_BIT_STRETCH: ClassVar[Stretch] = Stretch(StretchMode.PERCENT, 0.25, 0.0)
+    EIGHT_BIT_STRETCH: ClassVar[Stretch] = Stretch(RangeMode.PERCENT, 0.25, 0.0)
     # Two reasons this cannot be tiled: the overcast model divides the result by
     # the array's own maximum, and the horizon pyramid pads with the array's own
     # minimum elevation — both differ between a tile and the whole raster.

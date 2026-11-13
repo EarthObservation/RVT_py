@@ -18,7 +18,7 @@ from rvt.core import (
     validate_dem_and_resolution,
     validate_vertical_exaggeration,
 )
-from rvt.stretch import Stretch, StretchMode
+from rvt.stretch import RangeMode, Stretch
 
 
 @dataclass(frozen=True)
@@ -41,7 +41,7 @@ class LocalDominance(Visualization[NDArray[np.float32]]):
     :param vertical_exaggeration: Factor the DEM heights are multiplied by.
     """
 
-    EIGHT_BIT_STRETCH: ClassVar[Stretch] = Stretch(StretchMode.VALUE, 0.5, 1.8)
+    EIGHT_BIT_STRETCH: ClassVar[Stretch] = Stretch(RangeMode.VALUE, 0.5, 1.8)
     TILEABLE: ClassVar[bool] = True
 
     minimum_radius: int = 10
@@ -137,10 +137,10 @@ class LocalDominance(Visualization[NDArray[np.float32]]):
         )
 
         number_of_shifts = distances.size * angles.size
-        shifts_x = (np.outer(np.cos(np.deg2rad(angles)), distances)).reshape(
+        column_shifts = (np.outer(np.cos(np.deg2rad(angles)), distances)).reshape(
             number_of_shifts
         )
-        shifts_y = (np.outer(np.sin(np.deg2rad(angles)), distances)).reshape(
+        row_shifts = (np.outer(np.sin(np.deg2rad(angles)), distances)).reshape(
             number_of_shifts
         )
         distances = (np.outer(np.ones(number_of_angles), distances)).reshape(
@@ -150,8 +150,10 @@ class LocalDominance(Visualization[NDArray[np.float32]]):
 
         local_dominance = dem * 0
         for shift_index in range(number_of_shifts):
-            dem_moved = np.roll(dem, int(round(shifts_y[shift_index])), axis=0)
-            dem_moved = np.roll(dem_moved, int(round(shifts_x[shift_index])), axis=1)
+            dem_moved = np.roll(dem, int(round(row_shifts[shift_index])), axis=0)
+            dem_moved = np.roll(
+                dem_moved, int(round(column_shifts[shift_index])), axis=1
+            )
             lower_indices = np.where((dem + self.observer_height) > dem_moved)
             if lower_indices[0].size > 0:
                 local_dominance[lower_indices[0], lower_indices[1]] = (

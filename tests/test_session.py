@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 
 from rvt.io import read
-from rvt.session import Session, SessionTask, VisualizationConfig
+from rvt.session import Session, SessionTask
 from rvt.visualization import (
     Hillshade,
     LocalDominance,
@@ -22,6 +22,7 @@ from rvt.visualization import (
     SkyViewFactor,
     SlopeAspect,
     SlopeUnits,
+    VisualizationConfig,
 )
 from tests.conftest import GOLDEN_DIRECTORY, read_golden_array
 

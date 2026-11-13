@@ -5,7 +5,7 @@ Shipped blend combinations as inspectable factory functions.
 from __future__ import annotations
 
 from rvt.blending.blend_modes import BlendMode
-from rvt.blending.colormap import ColorRamp
+from rvt.blending.colormap import ColourRamp
 from rvt.blending.combination import (
     BlendCombination,
     BlendedSource,
@@ -19,9 +19,10 @@ from rvt.blending.combination import (
     SlopeGradientSource,
     VisualizationSource,
 )
-from rvt.blending.normalization import Normalization, NormalizationMode
+from rvt.blending.normalisation import Normalisation
 from rvt.blending.terrain import Terrain
 from rvt.core import Resolution
+from rvt.stretch import RangeMode
 from rvt.visualization import (
     Hillshade,
     LocalDominance,
@@ -34,7 +35,7 @@ from rvt.visualization import (
     SlopeUnits,
 )
 
-_IDENTITY_NORMALIZATION = Normalization(NormalizationMode.VALUE, 0.0, 1.0)
+_IDENTITY_NORMALISATION = Normalisation(RangeMode.VALUE, 0.0, 1.0)
 
 
 def vat() -> BlendCombination:
@@ -50,25 +51,25 @@ def vat() -> BlendCombination:
         layers=(
             BlendLayer(
                 source=SkyViewFactorSource(),
-                normalization=Normalization(NormalizationMode.VALUE, 0.7, 1.0),
+                normalisation=Normalisation(RangeMode.VALUE, 0.7, 1.0),
                 blend_mode=BlendMode.MULTIPLY,
                 opacity=25.0,
             ),
             BlendLayer(
                 source=PositiveOpennessSource(),
-                normalization=Normalization(NormalizationMode.VALUE, 68.0, 93.0),
+                normalisation=Normalisation(RangeMode.VALUE, 68.0, 93.0),
                 blend_mode=BlendMode.OVERLAY,
                 opacity=50.0,
             ),
             BlendLayer(
                 source=SlopeGradientSource(),
-                normalization=Normalization(NormalizationMode.VALUE, 0.0, 50.0),
+                normalisation=Normalisation(RangeMode.VALUE, 0.0, 50.0),
                 blend_mode=BlendMode.LUMINOSITY,
                 opacity=50.0,
             ),
             BlendLayer(
                 source=VisualizationSource(Hillshade()),
-                normalization=Normalization(NormalizationMode.VALUE, 0.0, 1.0),
+                normalisation=Normalisation(RangeMode.VALUE, 0.0, 1.0),
                 blend_mode=BlendMode.NORMAL,
                 opacity=100.0,
             ),
@@ -98,13 +99,13 @@ def vat_combined(
         layers=(
             BlendLayer(
                 source=BlendedSource(general_terrain.settings().apply(vat())),
-                normalization=_IDENTITY_NORMALIZATION,
+                normalisation=_IDENTITY_NORMALISATION,
                 blend_mode=BlendMode.NORMAL,
                 opacity=general_opacity,
             ),
             BlendLayer(
                 source=BlendedSource(flat_terrain.settings().apply(vat())),
-                normalization=_IDENTITY_NORMALIZATION,
+                normalisation=_IDENTITY_NORMALISATION,
                 blend_mode=BlendMode.NORMAL,
                 opacity=100.0,
             ),
@@ -125,19 +126,19 @@ def prismatic_openness() -> BlendCombination:
         layers=(
             BlendLayer(
                 source=PositiveOpennessSource(),
-                normalization=Normalization(NormalizationMode.VALUE, 68.0, 93.0),
+                normalisation=Normalisation(RangeMode.VALUE, 68.0, 93.0),
                 blend_mode=BlendMode.NORMAL,
                 opacity=50.0,
             ),
             BlendLayer(
                 source=NegativeOpennessSource(),
-                normalization=Normalization(NormalizationMode.VALUE, 68.0, 95.0),
+                normalisation=Normalisation(RangeMode.VALUE, 68.0, 95.0),
                 blend_mode=BlendMode.NORMAL,
                 opacity=50.0,
             ),
             BlendLayer(
                 source=SlopeGradientSource(),
-                normalization=Normalization(NormalizationMode.VALUE, 0.0, 50.0),
+                normalisation=Normalisation(RangeMode.VALUE, 0.0, 50.0),
                 blend_mode=BlendMode.LUMINOSITY,
                 opacity=50.0,
             ),
@@ -157,19 +158,19 @@ def city() -> BlendCombination:
         layers=(
             BlendLayer(
                 source=ShadowSource(),
-                normalization=Normalization(NormalizationMode.VALUE, 0.0, 1.0),
+                normalisation=Normalisation(RangeMode.VALUE, 0.0, 1.0),
                 blend_mode=BlendMode.NORMAL,
                 opacity=70.0,
             ),
             BlendLayer(
                 source=SkyViewFactorSource(),
-                normalization=Normalization(NormalizationMode.VALUE, 0.1, 1.0),
+                normalisation=Normalisation(RangeMode.VALUE, 0.1, 1.0),
                 blend_mode=BlendMode.NORMAL,
                 opacity=10.0,
             ),
             BlendLayer(
                 source=VisualizationSource(SkyIllumination()),
-                normalization=Normalization(NormalizationMode.PERCENT, 1.0, 0.0),
+                normalisation=Normalisation(RangeMode.PERCENT, 1.0, 0.0),
                 blend_mode=BlendMode.NORMAL,
                 opacity=100.0,
             ),
@@ -182,43 +183,46 @@ def city() -> BlendCombination:
 _MSTP_LEGACY_DEFAULTS = MultiScaleTopographicPosition(lightness=0.9)
 
 
-def crim(*, color_ramp: ColorRamp = ColorRamp("OrRd", 0.0, 1.0)) -> BlendCombination:
+_CRIM_DEFAULT_COLOUR_RAMP = ColourRamp("OrRd", 0.0, 1.0)
+
+
+def crim(*, colour_ramp: ColourRamp = _CRIM_DEFAULT_COLOUR_RAMP) -> BlendCombination:
     """
-    The CRIM (color relief image map) combination: two positive-minus-negative
+    The CRIM (colour relief image map) combination: two positive-minus-negative
     openness layers (overlay and luminosity) over a colormapped slope base
     (legacy ``rvt.blend.color_relief_image_map``).
 
-    :param color_ramp: The color ramp for the slope base layer.
+    :param colour_ramp: The colour ramp for the slope base layer.
     :returns: The combination, ready to render.
     """
-    openness_normalization = Normalization(NormalizationMode.VALUE, -28.0, 28.0)
+    openness_normalisation = Normalisation(RangeMode.VALUE, -28.0, 28.0)
     return BlendCombination(
-        name="Color relief image map (CRIM)",
+        name="Colour relief image map (CRIM)",
         layers=(
             BlendLayer(
                 source=OpennessDifferenceSource(),
-                normalization=openness_normalization,
+                normalisation=openness_normalisation,
                 blend_mode=BlendMode.OVERLAY,
                 opacity=50.0,
             ),
             BlendLayer(
                 source=OpennessDifferenceSource(),
-                normalization=openness_normalization,
+                normalisation=openness_normalisation,
                 blend_mode=BlendMode.LUMINOSITY,
                 opacity=50.0,
             ),
             BlendLayer(
                 source=ColormappedSource(
                     # Legacy tagged this layer "slope gradient rad", which its
-                    # normalizer does not invert (unlike plain slope layers).
+                    # normaliser does not invert (unlike plain slope layers).
                     source=SlopeGradientSource(
                         config=SlopeAspect(units=SlopeUnits.RADIAN),
-                        inverts_normalization=False,
+                        inverts_normalisation=False,
                     ),
-                    normalization=Normalization(NormalizationMode.VALUE, 0.0, 0.8),
-                    color_ramp=color_ramp,
+                    normalisation=Normalisation(RangeMode.VALUE, 0.0, 0.8),
+                    colour_ramp=colour_ramp,
                 ),
-                normalization=_IDENTITY_NORMALIZATION,
+                normalisation=_IDENTITY_NORMALISATION,
                 blend_mode=BlendMode.NORMAL,
                 opacity=100.0,
             ),
@@ -239,19 +243,19 @@ def e3mstp() -> BlendCombination:
         layers=(
             BlendLayer(
                 source=VisualizationSource(SimpleLocalReliefModel()),
-                normalization=Normalization(NormalizationMode.VALUE, -0.5, 0.5),
+                normalisation=Normalisation(RangeMode.VALUE, -0.5, 0.5),
                 blend_mode=BlendMode.SCREEN,
                 opacity=25.0,
             ),
             BlendLayer(
                 source=BlendedSource(crim()),
-                normalization=_IDENTITY_NORMALIZATION,
+                normalisation=_IDENTITY_NORMALISATION,
                 blend_mode=BlendMode.SOFT_LIGHT,
                 opacity=70.0,
             ),
             BlendLayer(
                 source=VisualizationSource(_MSTP_LEGACY_DEFAULTS),
-                normalization=_IDENTITY_NORMALIZATION,
+                normalisation=_IDENTITY_NORMALISATION,
                 blend_mode=BlendMode.NORMAL,
                 opacity=100.0,
             ),
@@ -259,7 +263,10 @@ def e3mstp() -> BlendCombination:
     )
 
 
-def e4mstp(*, resolution: Resolution = Resolution(1.0, 1.0)) -> BlendCombination:
+_ONE_METRE_RESOLUTION = Resolution(1.0, 1.0)
+
+
+def e4mstp(*, resolution: Resolution = _ONE_METRE_RESOLUTION) -> BlendCombination:
     """
     The e4MSTP combination: multi-scale topographic position over a combined
     sky-view factor sub-blend, a combined openness/local-dominance sub-blend,
@@ -271,21 +278,21 @@ def e4mstp(*, resolution: Resolution = Resolution(1.0, 1.0)) -> BlendCombination
         same resolution given to ``render``.
     :returns: The combination, ready to render.
     """
-    flat_terrain_svf = SkyViewFactor(
+    flat_terrain_sky_view_factor = SkyViewFactor(
         max_radius=int(10 / resolution.x), noise_removal=NoiseRemoval.HIGH
     )
-    combined_svf = BlendCombination(
+    combined_sky_view_factor = BlendCombination(
         name="e4MSTP combined sky-view factor",
         layers=(
             BlendLayer(
                 source=SkyViewFactorSource(),
-                normalization=Normalization(NormalizationMode.VALUE, 0.7, 1.0),
+                normalisation=Normalisation(RangeMode.VALUE, 0.7, 1.0),
                 blend_mode=BlendMode.NORMAL,
                 opacity=50.0,
             ),
             BlendLayer(
-                source=SkyViewFactorSource(flat_terrain_svf),
-                normalization=Normalization(NormalizationMode.VALUE, 0.9, 1.0),
+                source=SkyViewFactorSource(flat_terrain_sky_view_factor),
+                normalisation=Normalisation(RangeMode.VALUE, 0.9, 1.0),
                 blend_mode=BlendMode.NORMAL,
                 opacity=100.0,
             ),
@@ -296,13 +303,13 @@ def e4mstp(*, resolution: Resolution = Resolution(1.0, 1.0)) -> BlendCombination
         layers=(
             BlendLayer(
                 source=OpennessDifferenceSource(),
-                normalization=Normalization(NormalizationMode.VALUE, -15.0, 15.0),
+                normalisation=Normalisation(RangeMode.VALUE, -15.0, 15.0),
                 blend_mode=BlendMode.NORMAL,
                 opacity=50.0,
             ),
             BlendLayer(
                 source=VisualizationSource(LocalDominance()),
-                normalization=Normalization(NormalizationMode.VALUE, 0.5, 1.8),
+                normalisation=Normalisation(RangeMode.VALUE, 0.5, 1.8),
                 blend_mode=BlendMode.NORMAL,
                 opacity=100.0,
             ),
@@ -313,19 +320,19 @@ def e4mstp(*, resolution: Resolution = Resolution(1.0, 1.0)) -> BlendCombination
         layers=(
             BlendLayer(
                 source=VisualizationSource(_MSTP_LEGACY_DEFAULTS),
-                normalization=_IDENTITY_NORMALIZATION,
+                normalisation=_IDENTITY_NORMALISATION,
                 blend_mode=BlendMode.OVERLAY,
                 opacity=90.0,
             ),
             BlendLayer(
-                source=BlendedSource(combined_svf),
-                normalization=Normalization(NormalizationMode.VALUE, -0.5, 0.5),
+                source=BlendedSource(combined_sky_view_factor),
+                normalisation=Normalisation(RangeMode.VALUE, -0.5, 0.5),
                 blend_mode=BlendMode.MULTIPLY,
                 opacity=25.0,
             ),
             BlendLayer(
                 source=BlendedSource(combined_openness_local_dominance),
-                normalization=_IDENTITY_NORMALIZATION,
+                normalisation=_IDENTITY_NORMALISATION,
                 blend_mode=BlendMode.MULTIPLY,
                 opacity=100.0,
             ),
@@ -333,14 +340,14 @@ def e4mstp(*, resolution: Resolution = Resolution(1.0, 1.0)) -> BlendCombination
                 source=ColormappedSource(
                     # Legacy computed slope with rvt.vis.slope_aspect's default
                     # radian units, yet labelled the layer "Slope gradient",
-                    # which its normalizer inverts; parity keeps both.
+                    # which its normaliser inverts; parity keeps both.
                     source=SlopeGradientSource(
                         config=SlopeAspect(units=SlopeUnits.RADIAN)
                     ),
-                    normalization=Normalization(NormalizationMode.VALUE, 0.0, 55.0),
-                    color_ramp=ColorRamp("Reds_r", 0.0, 1.0),
+                    normalisation=Normalisation(RangeMode.VALUE, 0.0, 55.0),
+                    colour_ramp=ColourRamp("Reds_r", 0.0, 1.0),
                 ),
-                normalization=_IDENTITY_NORMALIZATION,
+                normalisation=_IDENTITY_NORMALISATION,
                 blend_mode=BlendMode.NORMAL,
                 opacity=100.0,
             ),

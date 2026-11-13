@@ -110,9 +110,10 @@ class Visualization[ResultT](ABC):
     ``ResultT`` is what ``compute`` returns: an array for a single-image
     config, a typed :class:`~typing.NamedTuple` for a multi-output one.
 
-    Then register the new config: export it from ``rvt.visualization``, add it
-    to ``VisualizationConfig`` in :mod:`rvt.session`, and add it to
-    ``ALL_CONFIGS`` in ``tests/test_visualization_contract.py``.
+    Then register the new config in ``rvt/visualization/__init__.py``: export it
+    and add it to the ``VisualizationConfig`` union, which serialisation and the
+    session read. ``tests/test_visualization_contract.py`` then fails until an
+    instance is added to its ``ALL_CONFIGS``.
     """
 
     TILEABLE: ClassVar[bool]

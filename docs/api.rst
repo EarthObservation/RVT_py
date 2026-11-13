@@ -71,10 +71,10 @@ rvt.blending.presets
    :members:
    :show-inheritance:
 
-rvt.blending.serialization
+rvt.blending.serialisation
 ``````````````````````````
 
-.. automodule:: rvt.blending.serialization
+.. automodule:: rvt.blending.serialisation
    :members:
    :show-inheritance:
    :exclude-members: combination_from_json, combination_to_json

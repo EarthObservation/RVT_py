@@ -51,7 +51,24 @@ select = [
     "F", # Pyflakes
     "I", # isort
     "D213", # Multi-line docstring summary should start on the second line
+    "C4", # flake8-comprehensions
+    "PTH", # flake8-use-pathlib
+    "SIM", # flake8-simplify
+    "UP", # pyupgrade
+    "S", # flake8-bandit
+    "B", # flake8-bugbear
 ]
+ignore = [
+    # Every `assert` left in library code states an invariant that can only break
+    # if RVT's own code is wrong, most of them narrowing a type the type checker
+    # cannot prove. Anything that checks user input raises a real exception type
+    # instead, so the caller gets a message.
+    "S101",
+]
+
+[tool.ruff.lint.per-file-ignores]
+# S101: an `assert` is what a test is made of.
+"tests/*" = ["S101"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["rvt"]

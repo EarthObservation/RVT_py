@@ -12,14 +12,14 @@ from rvt.blending import (
     BlendLayer,
     BlendMode,
     ColormappedSource,
-    ColorRamp,
+    ColourRamp,
     ImageSource,
     MultiDirectionalHillshadeRgbSource,
     NegativeOpennessSource,
-    Normalization,
-    NormalizationMode,
+    Normalisation,
     OpennessDifferenceSource,
     PositiveOpennessSource,
+    RangeMode,
     SlopeGradientSource,
     VisualizationSource,
     combination_from_json,
@@ -31,6 +31,7 @@ from rvt.visualization import (
     MultiScaleTopographicPosition,
     NegativeOpenness,
     NoiseRemoval,
+    ScaleRange,
     SkyViewFactor,
     SlopeAspect,
     SlopeUnits,
@@ -41,7 +42,7 @@ VAT_EXPECTED_JSON = """\
   "layers": [
     {
       "blend_mode": "multiply",
-      "normalization": {
+      "normalisation": {
         "maximum": 1.0,
         "minimum": 0.7,
         "mode": "value"
@@ -50,7 +51,7 @@ VAT_EXPECTED_JSON = """\
       "source": {
         "config": {
           "anisotropy_direction": 315.0,
-          "anisotropy_level": 1,
+          "anisotropy_level": "low",
           "directions": 16,
           "include_anisotropic": false,
           "include_positive_openness": false,
@@ -59,13 +60,13 @@ VAT_EXPECTED_JSON = """\
           "type": "SkyViewFactor",
           "vertical_exaggeration": 1.0
         },
-        "inverts_normalization": false,
+        "inverts_normalisation": false,
         "kind": "sky_view_factor"
       }
     },
     {
       "blend_mode": "overlay",
-      "normalization": {
+      "normalisation": {
         "maximum": 93.0,
         "minimum": 68.0,
         "mode": "value"
@@ -74,7 +75,7 @@ VAT_EXPECTED_JSON = """\
       "source": {
         "config": {
           "anisotropy_direction": 315.0,
-          "anisotropy_level": 1,
+          "anisotropy_level": "low",
           "directions": 16,
           "include_anisotropic": false,
           "include_positive_openness": true,
@@ -83,13 +84,13 @@ VAT_EXPECTED_JSON = """\
           "type": "SkyViewFactor",
           "vertical_exaggeration": 1.0
         },
-        "inverts_normalization": false,
+        "inverts_normalisation": false,
         "kind": "positive_openness"
       }
     },
     {
       "blend_mode": "luminosity",
-      "normalization": {
+      "normalisation": {
         "maximum": 50.0,
         "minimum": 0.0,
         "mode": "value"
@@ -101,13 +102,13 @@ VAT_EXPECTED_JSON = """\
           "units": "degree",
           "vertical_exaggeration": 1.0
         },
-        "inverts_normalization": true,
+        "inverts_normalisation": true,
         "kind": "slope_gradient"
       }
     },
     {
       "blend_mode": "normal",
-      "normalization": {
+      "normalisation": {
         "maximum": 1.0,
         "minimum": 0.0,
         "mode": "value"
@@ -120,7 +121,7 @@ VAT_EXPECTED_JSON = """\
           "type": "Hillshade",
           "vertical_exaggeration": 1.0
         },
-        "inverts_normalization": false,
+        "inverts_normalisation": false,
         "kind": "visualization"
       }
     }
@@ -131,7 +132,7 @@ VAT_EXPECTED_JSON = """\
 
 
 def _every_variant_combination() -> BlendCombination:
-    """A hand-built combination exercising every source kind, blend mode, and normalization mode."""
+    """A hand-built combination exercising every source kind, blend mode, and normalisation mode."""
     nested = BlendCombination(
         name="nested",
         layers=(
@@ -139,7 +140,7 @@ def _every_variant_combination() -> BlendCombination:
                 source=MultiDirectionalHillshadeRgbSource(
                     sun_elevation=40.0, vertical_exaggeration=2.0
                 ),
-                normalization=Normalization(NormalizationMode.PERCENT, 1.0, 2.0),
+                normalisation=Normalisation(RangeMode.PERCENT, 1.0, 2.0),
                 blend_mode=BlendMode.SCREEN,
                 opacity=30.0,
             ),
@@ -148,9 +149,9 @@ def _every_variant_combination() -> BlendCombination:
                     config=NegativeOpenness(
                         directions=8, noise_removal=NoiseRemoval.MEDIUM
                     ),
-                    inverts_normalization=False,
+                    inverts_normalisation=False,
                 ),
-                normalization=Normalization(NormalizationMode.VALUE, 60.0, 95.0),
+                normalisation=Normalisation(RangeMode.VALUE, 60.0, 95.0),
                 blend_mode=BlendMode.NORMAL,
                 opacity=100.0,
             ),
@@ -161,15 +162,17 @@ def _every_variant_combination() -> BlendCombination:
         layers=(
             BlendLayer(
                 source=VisualizationSource(
-                    MultiScaleTopographicPosition(local_scale=(2, 8, 2), lightness=0.9)
+                    MultiScaleTopographicPosition(
+                        local_scale=ScaleRange(2, 8, 2), lightness=0.9
+                    )
                 ),
-                normalization=Normalization(NormalizationMode.VALUE, 0.0, 1.0),
+                normalisation=Normalisation(RangeMode.VALUE, 0.0, 1.0),
                 blend_mode=BlendMode.OVERLAY,
                 opacity=90.0,
             ),
             BlendLayer(
-                source=BlendedSource(nested, inverts_normalization=True),
-                normalization=Normalization(NormalizationMode.VALUE, -0.5, 0.5),
+                source=BlendedSource(nested, inverts_normalisation=True),
+                normalisation=Normalisation(RangeMode.VALUE, -0.5, 0.5),
                 blend_mode=BlendMode.SOFT_LIGHT,
                 opacity=70.0,
             ),
@@ -180,7 +183,7 @@ def _every_variant_combination() -> BlendCombination:
                     ),
                     negative_config=NegativeOpenness(max_radius=20),
                 ),
-                normalization=Normalization(NormalizationMode.PERCENT, 2.0, 3.0),
+                normalisation=Normalisation(RangeMode.PERCENT, 2.0, 3.0),
                 blend_mode=BlendMode.LUMINOSITY,
                 opacity=50.0,
             ),
@@ -188,7 +191,7 @@ def _every_variant_combination() -> BlendCombination:
                 source=PositiveOpennessSource(
                     config=SkyViewFactor(include_positive_openness=True, directions=32)
                 ),
-                normalization=Normalization(NormalizationMode.VALUE, 60.0, 95.0),
+                normalisation=Normalisation(RangeMode.VALUE, 60.0, 95.0),
                 blend_mode=BlendMode.MULTIPLY,
                 opacity=25.0,
             ),
@@ -196,18 +199,18 @@ def _every_variant_combination() -> BlendCombination:
                 source=ColormappedSource(
                     source=SlopeGradientSource(
                         config=SlopeAspect(units=SlopeUnits.PERCENT),
-                        inverts_normalization=False,
+                        inverts_normalisation=False,
                     ),
-                    normalization=Normalization(NormalizationMode.VALUE, 0.0, 0.8),
-                    color_ramp=ColorRamp("viridis"),
+                    normalisation=Normalisation(RangeMode.VALUE, 0.0, 0.8),
+                    colour_ramp=ColourRamp("viridis"),
                 ),
-                normalization=Normalization(NormalizationMode.VALUE, 0.0, 1.0),
+                normalisation=Normalisation(RangeMode.VALUE, 0.0, 1.0),
                 blend_mode=BlendMode.NORMAL,
                 opacity=100.0,
             ),
             BlendLayer(
                 source=VisualizationSource(LocalDominance(minimum_radius=5)),
-                normalization=Normalization(NormalizationMode.VALUE, 0.5, 1.8),
+                normalisation=Normalisation(RangeMode.VALUE, 0.5, 1.8),
                 blend_mode=BlendMode.NORMAL,
                 opacity=100.0,
             ),
@@ -249,7 +252,7 @@ def test_image_source_is_rejected() -> None:
         layers=(
             BlendLayer(
                 source=ImageSource(np.zeros((2, 2), dtype=np.float32)),
-                normalization=Normalization(NormalizationMode.VALUE, 0.0, 1.0),
+                normalisation=Normalisation(RangeMode.VALUE, 0.0, 1.0),
             ),
         ),
     )
@@ -265,10 +268,10 @@ def test_colormapped_image_source_is_rejected() -> None:
             BlendLayer(
                 source=ColormappedSource(
                     source=ImageSource(np.zeros((2, 2), dtype=np.float32)),
-                    normalization=Normalization(NormalizationMode.VALUE, 0.0, 1.0),
-                    color_ramp=ColorRamp("viridis"),
+                    normalisation=Normalisation(RangeMode.VALUE, 0.0, 1.0),
+                    colour_ramp=ColourRamp("viridis"),
                 ),
-                normalization=Normalization(NormalizationMode.VALUE, 0.0, 1.0),
+                normalisation=Normalisation(RangeMode.VALUE, 0.0, 1.0),
             ),
         ),
     )
@@ -283,7 +286,7 @@ def test_nested_image_source_is_rejected() -> None:
         layers=(
             BlendLayer(
                 source=ImageSource(np.zeros((2, 2), dtype=np.float32)),
-                normalization=Normalization(NormalizationMode.VALUE, 0.0, 1.0),
+                normalisation=Normalisation(RangeMode.VALUE, 0.0, 1.0),
             ),
         ),
     )
@@ -292,7 +295,7 @@ def test_nested_image_source_is_rejected() -> None:
         layers=(
             BlendLayer(
                 source=BlendedSource(inner),
-                normalization=Normalization(NormalizationMode.VALUE, 0.0, 1.0),
+                normalisation=Normalisation(RangeMode.VALUE, 0.0, 1.0),
             ),
         ),
     )

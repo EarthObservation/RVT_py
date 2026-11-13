@@ -37,7 +37,7 @@ from rvt.core import Resolution, Visualization
 DEFAULT_TILE_SIZE = (4000, 4000)
 
 #: A visualization config :func:`compute_tiled` can run: the shared
-#: :class:`rvt.core.Visualization` contract, specialized to configs whose
+#: :class:`rvt.core.Visualization` contract, specialised to configs whose
 #: ``compute`` yields a single image (2D, or a fixed band stack of the DEM's
 #: shape) rather than a multi-output result object.
 TileableVisualization = Visualization[NDArray[np.float32]]
@@ -53,7 +53,6 @@ class _TileTask(NamedTuple):
 
 
 def _read_resolution(transform: Affine) -> Resolution:
-    """Return the absolute cell size of a geotransform."""
     return Resolution(abs(transform.a), abs(transform.e))
 
 

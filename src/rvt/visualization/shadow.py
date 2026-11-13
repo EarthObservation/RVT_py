@@ -18,7 +18,7 @@ from rvt.core import (
     validate_dem_and_resolution,
     validate_vertical_exaggeration,
 )
-from rvt.stretch import Stretch, StretchMode
+from rvt.stretch import RangeMode, Stretch
 from rvt.visualization.sky_illumination import _compute_sky_illumination
 
 # The legacy shadow_horizon wrapper hardcodes the shadow-modelling distance.
@@ -48,7 +48,7 @@ class ShadowHorizon(Visualization[ShadowHorizonResult]):
     :param vertical_exaggeration: Factor the DEM heights are multiplied by.
     """
 
-    EIGHT_BIT_STRETCH: ClassVar[Stretch] = Stretch(StretchMode.VALUE, 0.0, 1.0)
+    EIGHT_BIT_STRETCH: ClassVar[Stretch] = Stretch(RangeMode.VALUE, 0.0, 1.0)
     # The horizon pyramid pads with the tile's own minimum elevation, so a tile
     # and the whole raster do not agree on the padding value.
     TILEABLE: ClassVar[bool] = False

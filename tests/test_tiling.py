@@ -166,7 +166,7 @@ ONE_METRE = Resolution(1.0, 1.0)
         (SkyIllumination(maximum_fine_radius=250), ONE_METRE, 250),
         (MultiScaleTopographicPosition(), ONE_METRE, 501),
         # ceil(((20 - 1) / 2) ** (1 / 2)) ** 2 + 1 = 17: the kernel radius in
-        # pixels, not the legacy meters-as-pixels value (20).
+        # pixels, not the legacy metres-as-pixels value (20).
         (MSRM_CONFIG, ONE_METRE, 17),
         # At half-metre cells the honest pixel radius exceeds the legacy value:
         # ceil(((20 - 0.5) / 1) ** (1 / 2)) ** 2 + 1 = 26.

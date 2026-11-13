@@ -13,9 +13,10 @@ import numpy as np
 from numpy.typing import NDArray
 
 from rvt.blending.blend_modes import BlendMode, blend_images_inplace
-from rvt.blending.colormap import ColorRamp
-from rvt.blending.normalization import Normalization, normalize_image, scale_0_to_1
+from rvt.blending.colormap import ColourRamp
+from rvt.blending.normalisation import Normalisation, normalise_image, scale_0_to_1
 from rvt.core import Resolution
+from rvt.stretch import byte_scale
 from rvt.visualization import (
     MultiHillshade,
     NegativeOpenness,
@@ -40,13 +41,13 @@ class ImageSource:
     A precomputed image used as a blend layer.
 
     :param image: The image array (single band, or bands-first RGB).
-    :param inverts_normalization: Invert the normalized image (set for images
+    :param inverts_normalisation: Invert the normalised image (set for images
         that carry the slope-gradient or negative-openness identity, where
         legacy renders high values dark).
     """
 
     image: NDArray[np.floating]
-    inverts_normalization: bool = False
+    inverts_normalisation: bool = False
 
     def compute_image(
         self, dem: NDArray[np.float32], resolution: Resolution
@@ -64,11 +65,11 @@ class VisualizationSource:
     :class:`rvt.visualization.LocalDominance`).
 
     :param config: The visualization config.
-    :param inverts_normalization: Invert the normalized image.
+    :param inverts_normalisation: Invert the normalised image.
     """
 
     config: _ImageVisualization
-    inverts_normalization: bool = False
+    inverts_normalisation: bool = False
 
     def compute_image(
         self, dem: NDArray[np.float32], resolution: Resolution
@@ -82,14 +83,14 @@ class SlopeGradientSource:
     """
     The slope band of :class:`rvt.visualization.SlopeAspect` as a blend
     layer. Defaults to degrees (the legacy blender's slope unit) and to the
-    legacy inverted normalization (steep is dark).
+    legacy inverted normalisation (steep is dark).
 
     :param config: The slope/aspect config.
-    :param inverts_normalization: Invert the normalized image.
+    :param inverts_normalisation: Invert the normalised image.
     """
 
     config: SlopeAspect = field(default=SlopeAspect(units=SlopeUnits.DEGREE))
-    inverts_normalization: bool = True
+    inverts_normalisation: bool = True
 
     def compute_image(
         self, dem: NDArray[np.float32], resolution: Resolution
@@ -105,11 +106,11 @@ class ShadowSource:
     a blend layer (the legacy blender's "Shadow" layer).
 
     :param config: The shadow/horizon config.
-    :param inverts_normalization: Invert the normalized image.
+    :param inverts_normalisation: Invert the normalised image.
     """
 
     config: ShadowHorizon = field(default=ShadowHorizon())
-    inverts_normalization: bool = False
+    inverts_normalisation: bool = False
 
     def compute_image(
         self, dem: NDArray[np.float32], resolution: Resolution
@@ -125,11 +126,11 @@ class SkyViewFactorSource:
     blend layer.
 
     :param config: The sky-view factor config.
-    :param inverts_normalization: Invert the normalized image.
+    :param inverts_normalisation: Invert the normalised image.
     """
 
     config: SkyViewFactor = field(default=SkyViewFactor())
-    inverts_normalization: bool = False
+    inverts_normalisation: bool = False
 
     def compute_image(
         self, dem: NDArray[np.float32], resolution: Resolution
@@ -145,11 +146,11 @@ class PositiveOpennessSource:
     a blend layer.
 
     :param config: The sky-view factor config; must request positive openness.
-    :param inverts_normalization: Invert the normalized image.
+    :param inverts_normalisation: Invert the normalised image.
     """
 
     config: SkyViewFactor = field(default=SkyViewFactor(include_positive_openness=True))
-    inverts_normalization: bool = False
+    inverts_normalisation: bool = False
 
     def __post_init__(self) -> None:
         if not self.config.include_positive_openness:
@@ -171,14 +172,14 @@ class PositiveOpennessSource:
 class NegativeOpennessSource:
     """
     :class:`rvt.visualization.NegativeOpenness` as a blend layer, with the
-    legacy inverted normalization (deep is dark).
+    legacy inverted normalisation (deep is dark).
 
     :param config: The negative-openness config.
-    :param inverts_normalization: Invert the normalized image.
+    :param inverts_normalisation: Invert the normalised image.
     """
 
     config: NegativeOpenness = field(default=NegativeOpenness())
-    inverts_normalization: bool = True
+    inverts_normalisation: bool = True
 
     def compute_image(
         self, dem: NDArray[np.float32], resolution: Resolution
@@ -196,14 +197,14 @@ class OpennessDifferenceSource:
     :param positive_config: The sky-view factor config providing positive
         openness; must request positive openness.
     :param negative_config: The negative-openness config.
-    :param inverts_normalization: Invert the normalized image.
+    :param inverts_normalisation: Invert the normalised image.
     """
 
     positive_config: SkyViewFactor = field(
         default=SkyViewFactor(include_positive_openness=True)
     )
     negative_config: NegativeOpenness = field(default=NegativeOpenness())
-    inverts_normalization: bool = False
+    inverts_normalisation: bool = False
 
     def __post_init__(self) -> None:
         if not self.positive_config.include_positive_openness:
@@ -230,12 +231,12 @@ class MultiDirectionalHillshadeRgbSource:
     :param sun_elevation: Solar vertical angle above the horizon in degrees
         (legacy ``mhs_sun_el``).
     :param vertical_exaggeration: Factor the DEM heights are multiplied by.
-    :param inverts_normalization: Invert the normalized image.
+    :param inverts_normalisation: Invert the normalised image.
     """
 
     sun_elevation: float = 35.0
     vertical_exaggeration: float = 1.0
-    inverts_normalization: bool = False
+    inverts_normalisation: bool = False
 
     def compute_image(
         self, dem: NDArray[np.float32], resolution: Resolution
@@ -250,37 +251,37 @@ class MultiDirectionalHillshadeRgbSource:
 @dataclass(frozen=True)
 class ColormappedSource:
     """
-    A single-band layer colored with a matplotlib color ramp.
+    A single-band layer coloured with a matplotlib colour ramp.
 
     Mirrors the legacy blender's dataflow: the wrapped source's image is
-    normalized (and inverted when the source requires it) before the ramp is
+    normalised (and inverted when the source requires it) before the ramp is
     applied, so the enclosing :class:`BlendLayer` should use the identity
-    ``Normalization(NormalizationMode.VALUE, 0.0, 1.0)``.
+    ``Normalisation(RangeMode.VALUE, 0.0, 1.0)``.
 
-    :param source: The single-band layer source to color.
-    :param normalization: How the source image is normalized to 0-1 before
+    :param source: The single-band layer source to colour.
+    :param normalisation: How the source image is normalised to 0-1 before
         the ramp is applied.
-    :param color_ramp: The color ramp.
-    :param inverts_normalization: Invert the enclosing layer's normalization
+    :param colour_ramp: The colour ramp.
+    :param inverts_normalisation: Invert the enclosing layer's normalisation
         of the RGB result (the legacy blender never did).
     """
 
     source: LayerSource
-    normalization: Normalization
-    color_ramp: ColorRamp
-    inverts_normalization: bool = False
+    normalisation: Normalisation
+    colour_ramp: ColourRamp
+    inverts_normalisation: bool = False
 
     def compute_image(
         self, dem: NDArray[np.float32], resolution: Resolution
     ) -> NDArray[np.floating]:
-        """Compute, normalize, and color the wrapped source's image."""
+        """Compute, normalise, and colour the wrapped source's image."""
         image = self.source.compute_image(dem, resolution)
         if image.ndim == 3:
             raise ValueError("ColormappedSource requires a single-band source image!")
-        normalized = normalize_image(
-            image, self.normalization, invert=self.source.inverts_normalization
+        normalised = normalise_image(
+            image, self.normalisation, invert=self.source.inverts_normalisation
         )
-        return self.color_ramp.apply(normalized)
+        return self.colour_ramp.apply(normalised)
 
 
 @dataclass(frozen=True)
@@ -291,11 +292,11 @@ class BlendedSource:
     float32, mirroring the legacy e4MSTP sub-blend handling.
 
     :param combination: The combination rendered as this layer's image.
-    :param inverts_normalization: Invert the normalized image.
+    :param inverts_normalisation: Invert the normalised image.
     """
 
     combination: BlendCombination
-    inverts_normalization: bool = False
+    inverts_normalisation: bool = False
 
     def compute_image(
         self, dem: NDArray[np.float32], resolution: Resolution
@@ -326,13 +327,13 @@ class BlendLayer:
 
     :param source: What image the layer contributes (a visualization computed
         from the DEM, or a precomputed image).
-    :param normalization: How the image is normalized to 0-1 before blending.
+    :param normalisation: How the image is normalised to 0-1 before blending.
     :param blend_mode: How the layer combines with the layers below it.
     :param opacity: Layer opacity in percent, 0-100.
     """
 
     source: LayerSource
-    normalization: Normalization
+    normalisation: Normalisation
     blend_mode: BlendMode = BlendMode.NORMAL
     opacity: float = 100.0
 
@@ -364,7 +365,7 @@ class BlendCombination:
         self, dem: NDArray[np.float32], resolution: Resolution
     ) -> NDArray[np.float32]:
         """
-        Render the combination over a DEM: per layer compute, normalize, then
+        Render the combination over a DEM: per layer compute, normalise, then
         blend and composite with the layer's opacity (legacy engine, ported
         verbatim but pure).
 
@@ -376,15 +377,15 @@ class BlendCombination:
         rendered: NDArray[np.floating] | None = None
         for layer in reversed(self.layers):
             image = layer.source.compute_image(dem, resolution)
-            normalized = normalize_image(
-                image, layer.normalization, invert=layer.source.inverts_normalization
+            normalised = normalise_image(
+                image, layer.normalisation, invert=layer.source.inverts_normalisation
             )
 
             if rendered is None:
-                rendered = normalized
+                rendered = normalised
                 continue
 
-            active = normalized
+            active = normalised
             background = rendered
             if np.nanmin(active) < 0 or np.nanmax(active) > 1:
                 active = scale_0_to_1(active)
@@ -401,7 +402,8 @@ class BlendCombination:
             if np.nanmin(rendered) < 0 or np.nanmax(rendered) > 1:
                 warnings.warn(
                     "rvt.blending.BlendCombination.render: rendered image"
-                    " scale distorted"
+                    " scale distorted",
+                    stacklevel=2,
                 )
         assert rendered is not None  # at least one layer is guaranteed
         return rendered
@@ -417,35 +419,35 @@ class BlendCombination:
         :param resolution: Cell size of the DEM.
         :returns: The uint8 array.
         """
-        return _byte_scale_0_to_1(self.render(dem, resolution))
+        return byte_scale(self.render(dem, resolution))
 
     def to_json(self) -> str:
         """
-        Serialize the combination to its ``rvt-blend/1`` JSON document (see
-        :func:`rvt.blending.serialization.combination_to_json`).
+        Serialise the combination to its ``rvt-blend/1`` JSON document (see
+        :func:`rvt.blending.serialisation.combination_to_json`).
 
         :returns: The JSON text.
         :raises ValueError: If any layer uses :class:`ImageSource`, whose raw
-            array cannot be serialized.
+            array cannot be serialised.
         """
-        # Imported here: serialization imports this module.
-        from rvt.blending.serialization import combination_to_json
+        # Imported here: serialisation imports this module.
+        from rvt.blending.serialisation import combination_to_json
 
         return combination_to_json(self)
 
     @classmethod
     def from_json(cls, text: str) -> BlendCombination:
         """
-        Deserialize a combination from its ``rvt-blend/1`` JSON document (see
-        :func:`rvt.blending.serialization.combination_from_json`).
+        Deserialise a combination from its ``rvt-blend/1`` JSON document (see
+        :func:`rvt.blending.serialisation.combination_from_json`).
 
         :param text: JSON text produced by :meth:`to_json`.
-        :returns: The combination, equal to the one serialized.
+        :returns: The combination, equal to the one serialised.
         :raises ValueError: If the schema version, a layer source kind, an
             enum value, or any field is unknown, or the document is malformed.
         """
-        # Imported here: serialization imports this module.
-        from rvt.blending.serialization import combination_from_json
+        # Imported here: serialisation imports this module.
+        from rvt.blending.serialisation import combination_from_json
 
         return combination_from_json(text)
 
@@ -480,13 +482,3 @@ def _composite(
         background_band = background[band] if background_is_rgb else background
         composited[band] = _apply_opacity(active_band, background_band, opacity)
     return composited
-
-
-def _byte_scale_0_to_1(data: NDArray[np.floating]) -> NDArray[np.uint8]:
-    """Legacy IDL BYTSCL port over c_min=0, c_max=1: linear scale to 0-255, NaN encoded as 255."""
-    high = 255
-    byte_data = (high + 0.9999) * data
-    byte_data[byte_data > high] = high
-    byte_data[byte_data < 0] = 0
-    byte_data[np.isnan(byte_data)] = 255
-    return np.asarray(byte_data, dtype=np.uint8)

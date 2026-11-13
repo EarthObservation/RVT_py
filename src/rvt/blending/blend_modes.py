@@ -160,17 +160,17 @@ def luminance(image: NDArray[np.floating]) -> NDArray[np.floating]:
 def _blend_luminosity(
     active: NDArray[np.floating], background: NDArray[np.floating]
 ) -> NDArray[np.floating]:
-    lum_active = luminance(active)
-    lum_background = luminance(background)
-    luminosity = lum_active - lum_background
+    active_luminance = luminance(active)
+    background_luminance = luminance(background)
+    luminance_shift = active_luminance - background_luminance
 
     if background.ndim < 3:
-        return lum_active
+        return active_luminance
 
     shifted = np.zeros(background.shape)
     for band in range(3):
-        shifted[band] = background[band] + luminosity
-    return _clip_color(shifted)
+        shifted[band] = background[band] + luminance_shift
+    return _clip_colour(shifted)
 
 
 def _channel_extremum(
@@ -182,20 +182,20 @@ def _channel_extremum(
     extremum = red * 1.0
     for channel in (green, blue):
         if take_maximum:
-            index = np.where(channel > extremum)
+            replaced = np.where(channel > extremum)
         else:
-            index = np.where(channel < extremum)
-        extremum[index] = channel[index]
+            replaced = np.where(channel < extremum)
+        extremum[replaced] = channel[replaced]
     return extremum
 
 
-def _clip_color(color: NDArray[np.floating]) -> NDArray[np.floating]:
+def _clip_colour(colour: NDArray[np.floating]) -> NDArray[np.floating]:
     """Legacy ``clip_color`` gamut clipping after a luminance shift."""
-    lum_color = luminance(color)
+    colour_luminance = luminance(colour)
 
-    red = color[0].astype(np.float32)
-    green = color[1].astype(np.float32)
-    blue = color[2].astype(np.float32)
+    red = colour[0].astype(np.float32)
+    green = colour[1].astype(np.float32)
+    blue = colour[2].astype(np.float32)
 
     minimum = _channel_extremum(red, green, blue, take_maximum=False)
     maximum = _channel_extremum(red, green, blue, take_maximum=True)
@@ -203,14 +203,14 @@ def _clip_color(color: NDArray[np.floating]) -> NDArray[np.floating]:
     below = np.where(minimum < 0)
     above = np.where(maximum > 1)
     for channel in (red, green, blue):
-        channel[below] = lum_color[below] + (
-            (channel[below] - lum_color[below]) * lum_color[below]
-        ) / (lum_color[below] - minimum[below])
-        channel[above] = lum_color[above] + (
-            (channel[above] - lum_color[above]) * (1.0 - lum_color[above])
-        ) / (maximum[above] - lum_color[above])
+        channel[below] = colour_luminance[below] + (
+            (channel[below] - colour_luminance[below]) * colour_luminance[below]
+        ) / (colour_luminance[below] - minimum[below])
+        channel[above] = colour_luminance[above] + (
+            (channel[above] - colour_luminance[above]) * (1.0 - colour_luminance[above])
+        ) / (maximum[above] - colour_luminance[above])
 
-    clipped = np.zeros(color.shape)
+    clipped = np.zeros(colour.shape)
     clipped[0] = red
     clipped[1] = green
     clipped[2] = blue
