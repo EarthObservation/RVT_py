@@ -171,3 +171,5 @@ This project is licensed under the terms of the `Apache License <http://www.apac
    large_rasters
    api
    migration
+   install_arcgis
+   bibliography

@@ -24,7 +24,16 @@ extensions = [
     "sphinx.ext.intersphinx",
     "sphinx.ext.napoleon",
     "sphinx.ext.viewcode",
+    "sphinxcontrib.bibtex",
 ]
+
+# The bibliography page lists every entry of this file; see RVT.bib.md for how
+# it is exported from Zotero.
+bibtex_bibfiles = ["RVT.bib"]
+# RVT.bib is regenerated from Zotero, so it is never hand-edited, and an entry
+# missing an optional field (say, a journal not yet assigned) must not fail the
+# warnings-as-errors build.
+suppress_warnings = ["bibtex.missing_field"]
 
 exclude_patterns = ["_build", "Thumbs.db", ".DS_Store"]
 root_doc = "index"

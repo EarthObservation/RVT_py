@@ -63,5 +63,5 @@ functions for ArcGIS and as a QGIS plugin. Both are separate projects with
 their own release cycle and are built on the version 2 code base; they are
 documented in their own repositories.
 
-*   `ArcGIS Raster Functions repository <https://github.com/EarthObservation/rvt-arcgis-pro>`_ — download it with ``Code → Download ZIP``, unzip and *rename* the folder to ``rvt-arcgis-pro``, then copy it to ``<ArcGIS Pro install path>/Resources/Raster/Functions/Custom``.
+*   `ArcGIS Raster Functions repository <https://github.com/EarthObservation/rvt-arcgis-pro>`_ — download it with ``Code → Download ZIP``, unzip and *rename* the folder to ``rvt-arcgis-pro``, then copy it to ``<ArcGIS Pro install path>/Resources/Raster/Functions/Custom``. See :ref:`install_arcgis` for ArcGIS Server and for importing without admin rights.
 *   `RVT QGIS plugin <https://plugins.qgis.org/plugins/rvt-qgis/>`_ — in QGIS select ``Plugins → Manage and Install Plugins → All``, search for ``RVT`` or ``Relief Visualization Toolbox`` and select ``Install Plugin``.

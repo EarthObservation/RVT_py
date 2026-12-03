@@ -20,6 +20,7 @@ dependencies = [
 docs = [
     "furo>=2024.8.6",
     "sphinx>=8.1.0",
+    "sphinxcontrib-bibtex>=2.7.0,<3.0.0",
 ]
 dev = [
     "pyrefly>=1.1.1",
