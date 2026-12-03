@@ -92,3 +92,17 @@ def test_rejects_non_positive_resolution() -> None:
         MultiScaleReliefModel(
             feature_minimum=0, feature_maximum=20, scaling_factor=2
         ).compute(np.zeros((5, 5), dtype=np.float32), Resolution(1.0, -1.0))
+
+
+def test_rejects_invalid_parameters() -> None:
+    with pytest.raises(ValueError, match="scaling_factor"):
+        MultiScaleReliefModel(0.0, 20.0, 0)
+    with pytest.raises(ValueError, match="feature_minimum"):
+        MultiScaleReliefModel(20.0, 10.0, 2)
+
+
+def test_rejects_a_feature_range_spanning_one_filter_size() -> None:
+    dem = np.zeros((20, 20), dtype=np.float32)
+
+    with pytest.raises(ValueError, match="too narrow"):
+        MultiScaleReliefModel(0.0, 1.0, 1).compute(dem, RESOLUTION)

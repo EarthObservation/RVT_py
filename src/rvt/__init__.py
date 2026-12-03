@@ -12,7 +12,7 @@ from numpy.typing import NDArray
 from rvt.core import Resolution
 from rvt.core import Visualization as Visualization
 from rvt.core import VisualizationOutput as VisualizationOutput
-from rvt.io import Raster
+from rvt.io import Raster, georeferenced_like
 from rvt.session import Session as Session
 from rvt.session import SessionTask as SessionTask
 
@@ -44,11 +44,13 @@ def compute(config: SingleImageVisualization, raster: Raster) -> Raster:
 
     :param config: A visualization config producing a single image.
     :param raster: The DEM as read by :func:`rvt.io.read`.
-    :returns: The visualization as a raster with the DEM's transform and CRS.
+    :returns: The visualization as a raster with the DEM's CRS and a
+        transform placing it on the DEM (shifted when the visualization trims a
+        border, as the multi-direction hillshade does).
     :raises ValueError: If the raster is not a float DEM.
     """
     dem = raster.array
     if not np.issubdtype(dem.dtype, np.floating):
         raise ValueError(f"expected a float DEM raster, got dtype '{dem.dtype}'!")
     array = config.compute(dem.astype(np.float32, copy=False), raster.resolution)
-    return Raster(array=array, transform=raster.transform, crs=raster.crs)
+    return georeferenced_like(raster, array)

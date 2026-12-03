@@ -80,3 +80,18 @@ def test_rejects_non_positive_resolution() -> None:
         LocalDominance().compute(
             np.zeros((5, 5), dtype=np.float32), Resolution(0.0, 1.0)
         )
+
+
+@pytest.mark.parametrize(
+    "parameters",
+    [
+        {"minimum_radius": 0},
+        {"minimum_radius": 20, "maximum_radius": 10},
+        {"radius_increment": 0},
+        {"angular_resolution": 0},
+        {"angular_resolution": 360},
+    ],
+)
+def test_rejects_invalid_search_parameters(parameters: dict[str, int]) -> None:
+    with pytest.raises(ValueError):
+        LocalDominance(**parameters)

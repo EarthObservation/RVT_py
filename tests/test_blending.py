@@ -17,7 +17,7 @@ from rvt.blending import (
     presets,
 )
 from rvt.core import Resolution
-from rvt.visualization import Hillshade, SkyViewFactor
+from rvt.visualization import Hillshade, SkyViewFactor, SlopeAspect
 from tests.conftest import read_golden_array, read_input_dem
 
 RESOLUTION = Resolution(1.0, 1.0)
@@ -309,3 +309,13 @@ def test_normalisation_inverts_for_slope_and_negative_openness_sources() -> None
     assert NegativeOpennessSource().inverts_normalisation
     assert not SkyViewFactorSource().inverts_normalisation
     assert not PositiveOpennessSource().inverts_normalisation
+
+
+def test_visualization_source_rejects_a_multi_output_config() -> None:
+    with pytest.raises(ValueError, match="SlopeGradientSource"):
+        VisualizationSource(SlopeAspect())  # pyrefly: ignore[bad-argument-type]
+
+
+def test_normalisation_rejects_an_unknown_mode() -> None:
+    with pytest.raises(ValueError, match="mode"):
+        Normalisation("bogus", 0.0, 1.0)  # pyrefly: ignore[bad-argument-type]

@@ -167,3 +167,8 @@ def test_percent_stretch_does_not_mutate_input() -> None:
     to_8bit(array, Stretch(RangeMode.PERCENT, 10.0, 20.0))
 
     np.testing.assert_array_equal(array, original)
+
+
+def test_stretch_rejects_an_unknown_mode() -> None:
+    with pytest.raises(ValueError, match="mode"):
+        Stretch("bogus", 0.0, 1.0)  # pyrefly: ignore[bad-argument-type]

@@ -386,3 +386,24 @@ def test_mismatched_typed_config_is_rejected() -> None:
 
     with pytest.raises(ValueError, match=r"'Hillshade'"):
         combination_from_json(json.dumps(document))
+
+
+@pytest.mark.parametrize("malformed_scale", [5, [1, 5], [1, 5, 1, 2]])
+def test_malformed_scale_range_is_rejected(malformed_scale: object) -> None:
+    document = json.loads(combination_to_json(presets.e3mstp()))
+    mstp_config = document["layers"][2]["source"]["config"]
+    assert mstp_config["type"] == "MultiScaleTopographicPosition"
+    mstp_config["local_scale"] = malformed_scale
+
+    with pytest.raises(ValueError, match="ScaleRange"):
+        combination_from_json(json.dumps(document))
+
+
+def test_multi_output_config_in_a_visualization_layer_is_rejected() -> None:
+    document = _vat_document()
+    hillshade_source = document["layers"][3]["source"]
+    assert hillshade_source["kind"] == "visualization"
+    hillshade_source["config"] = {"type": "SlopeAspect"}
+
+    with pytest.raises(ValueError, match="SlopeGradientSource"):
+        combination_from_json(json.dumps(document))

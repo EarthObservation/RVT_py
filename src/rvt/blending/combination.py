@@ -15,7 +15,7 @@ from numpy.typing import NDArray
 from rvt.blending.blend_modes import BlendMode, blend_images_inplace
 from rvt.blending.colormap import ColourRamp
 from rvt.blending.normalisation import Normalisation, normalise_image, scale_0_to_1
-from rvt.core import Resolution
+from rvt.core import Resolution, Visualization
 from rvt.stretch import byte_scale
 from rvt.visualization import (
     MultiHillshade,
@@ -70,6 +70,17 @@ class VisualizationSource:
 
     config: _ImageVisualization
     inverts_normalisation: bool = False
+
+    def __post_init__(self) -> None:
+        if isinstance(self.config, Visualization) and any(
+            output.member is not None for output in self.config.outputs("dem")
+        ):
+            raise ValueError(
+                f"VisualizationSource needs a config that computes a single"
+                f" image, got the multi-output '{type(self.config).__name__}';"
+                f" use SlopeGradientSource, ShadowSource, SkyViewFactorSource or"
+                f" PositiveOpennessSource instead!"
+            )
 
     def compute_image(
         self, dem: NDArray[np.float32], resolution: Resolution

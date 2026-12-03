@@ -172,4 +172,5 @@ This project is licensed under the terms of the `Apache License <http://www.apac
    api
    migration
    install_arcgis
+   install_qgis
    bibliography

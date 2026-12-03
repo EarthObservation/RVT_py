@@ -54,6 +54,36 @@ class Raster:
         return self.array.shape[0]
 
 
+def georeferenced_like(dem: Raster, array: NDArray[np.floating]) -> Raster:
+    """
+    Wrap a visualization of ``dem`` in a raster with matching georeferencing.
+
+    Some visualizations trim an equal border off every side of the DEM (the
+    multi-direction hillshade drops one pixel); the transform is shifted by that
+    border so every pixel stays at its place on the map.
+
+    :param dem: The DEM the array was computed from.
+    :param array: The visualization (2D, or a band stack).
+    :returns: The array as a raster with the DEM's CRS and a matching transform.
+    :raises ValueError: If the array is larger than the DEM, or smaller by
+        unequal borders.
+    """
+    dem_rows, dem_columns = dem.array.shape[-2:]
+    rows, columns = array.shape[-2:]
+    row_border, row_remainder = divmod(dem_rows - rows, 2)
+    column_border, column_remainder = divmod(dem_columns - columns, 2)
+    if row_border < 0 or column_border < 0 or row_remainder or column_remainder:
+        raise ValueError(
+            f"a visualization of shape '{array.shape}' is not the DEM of shape"
+            f" '{dem.array.shape}' with an equal border trimmed off!"
+        )
+    return Raster(
+        array=array,
+        transform=dem.transform * Affine.translation(column_border, row_border),
+        crs=dem.crs,
+    )
+
+
 def read(path: str | Path) -> Raster:
     """
     Read a raster into the canonical in-memory form: float32 with NaN nodata.

@@ -54,6 +54,11 @@ def validate_range(mode: RangeMode, minimum: float, maximum: float) -> None:
                     f"percent cutoffs must sum below 100, got '{minimum}'"
                     f" and '{maximum}'!"
                 )
+        case _:
+            raise ValueError(
+                f"mode must be one of"
+                f" {', '.join(mode.value for mode in RangeMode)}, got '{mode}'!"
+            )
 
 
 def normalise(
@@ -74,6 +79,8 @@ def normalise(
             return _normalise_linear(image, minimum, maximum)
         case RangeMode.PERCENT:
             return _normalise_percent(image, minimum, maximum)
+        case _:
+            raise ValueError(f"Unknown range mode '{mode}'!")
 
 
 def _normalise_linear(

@@ -53,6 +53,24 @@ class LocalDominance(Visualization[NDArray[np.float32]]):
 
     def __post_init__(self) -> None:
         validate_vertical_exaggeration(self.vertical_exaggeration)
+        if self.minimum_radius < 1:
+            raise ValueError(
+                f"minimum_radius must be at least 1, got '{self.minimum_radius}'!"
+            )
+        if self.minimum_radius > self.maximum_radius:
+            raise ValueError(
+                f"minimum_radius must not exceed maximum_radius, got"
+                f" '{self.minimum_radius}' and '{self.maximum_radius}'!"
+            )
+        if self.radius_increment < 1:
+            raise ValueError(
+                f"radius_increment must be at least 1, got '{self.radius_increment}'!"
+            )
+        if not (1 <= self.angular_resolution <= 359):
+            raise ValueError(
+                f"angular_resolution must be between 1 and 359, got"
+                f" '{self.angular_resolution}'!"
+            )
 
     def output_stem(self, dem_name: str) -> str:
         """

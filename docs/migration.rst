@@ -193,6 +193,10 @@ Deliberate behaviour changes
     one output.
 *   **GPU support is dropped.** The experimental ``cupy`` code paths are not
     part of version 3.
+*   **The float multi-hillshade is georeferenced correctly.** It drops a
+    one-pixel border, and version 2 still wrote it with the DEM's transform,
+    placing every pixel one cell up and left of its true position. Version 3
+    shifts the transform by that border, in sessions and in :func:`rvt.compute`.
 *   **The 8-bit multi-hillshade is an RGB image, as in version 2.** It is not
     a stretch of the float stack but three hillshades of the DEM at azimuths
     315, 22.5 and 90 degrees, each stretched to 0-255. Unlike version 2, it

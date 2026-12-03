@@ -48,6 +48,16 @@ class MultiScaleReliefModel(Visualization[NDArray[np.float32]]):
 
     def __post_init__(self) -> None:
         validate_vertical_exaggeration(self.vertical_exaggeration)
+        if self.scaling_factor < 1:
+            raise ValueError(
+                f"scaling_factor must be at least 1, got '{self.scaling_factor}'!"
+            )
+        if not (0 <= self.feature_minimum < self.feature_maximum):
+            raise ValueError(
+                f"feature_minimum must be at least 0 and smaller than"
+                f" feature_maximum, got '{self.feature_minimum}' and"
+                f" '{self.feature_maximum}'!"
+            )
 
     def output_stem(self, dem_name: str) -> str:
         """
@@ -154,6 +164,12 @@ class MultiScaleReliefModel(Visualization[NDArray[np.float32]]):
                 number_of_relief_models += 1
             last_filtered_surface = filtered_surface
 
+        if number_of_relief_models == 0:
+            raise ValueError(
+                f"the feature range {self.feature_minimum}-{self.feature_maximum}"
+                f" is too narrow for a cell size of {cell_size}: it spans a single"
+                f" filter size, so there is no relief to measure!"
+            )
         # The legacy accumulator is float64; the final cast back to float32
         # matches the float32 golden rasters bit-for-bit.
         return (relief_models_sum / number_of_relief_models).astype(np.float32)

@@ -22,7 +22,7 @@ import rasterio
 from numpy.typing import NDArray
 
 from rvt.core import VisualizationOutput
-from rvt.io import Raster, read, write
+from rvt.io import Raster, georeferenced_like, read, write
 from rvt.stretch import to_8bit
 from rvt.tiling import DEFAULT_TILE_SIZE, TileableVisualization, compute_tiled
 from rvt.visualization import VisualizationConfig
@@ -278,18 +278,11 @@ class Session:
                 if image is None:
                     image = member_array(target.output.member)
                 written.extend(
-                    self._write_8bit(
-                        Raster(array=image, transform=raster.transform, crs=raster.crs),
-                        [target],
-                    )
+                    self._write_8bit(georeferenced_like(raster, image), [target])
                 )
             else:
                 write(
-                    Raster(
-                        array=member_array(target.output.member),
-                        transform=raster.transform,
-                        crs=raster.crs,
-                    ),
+                    georeferenced_like(raster, member_array(target.output.member)),
                     target.path,
                 )
                 written.append(target.path)

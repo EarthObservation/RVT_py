@@ -5,6 +5,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from affine import Affine
 
 from rvt.io import read
 from rvt.session import Session, SessionTask
@@ -306,3 +307,17 @@ def test_multi_hillshade_writes_float_stack_and_rgb_8bit(tmp_path: Path) -> None
 def test_task_without_any_output_raises() -> None:
     with pytest.raises(ValueError, match="save_float"):
         SessionTask(Hillshade(), save_float=False, save_8bit=False)
+
+
+def test_trimmed_multi_hillshade_stays_aligned_with_the_dem(tmp_path: Path) -> None:
+    float_path, eight_bit_path = Session(
+        DEM_PATH,
+        tasks=[SessionTask(MultiHillshade(), save_8bit=True)],
+        output_directory=tmp_path,
+    ).run()
+
+    dem = read(DEM_PATH)
+    # The float stack drops a one-pixel border, so it starts one pixel in; the
+    # RGB 8-bit rendering keeps the DEM's full extent.
+    assert read(float_path).transform == dem.transform * Affine.translation(1, 1)
+    assert read(eight_bit_path).transform == dem.transform

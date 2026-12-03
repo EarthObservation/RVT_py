@@ -470,6 +470,13 @@ def _typed_value(field_type: Any, value: Any, context: str) -> Any:
     if isinstance(field_type, type) and issubclass(field_type, Enum):
         return _parse_enum(field_type, value, context)
     if isinstance(field_type, type) and issubclass(field_type, tuple):
+        # A NamedTuple field, such as ScaleRange, is stored as a JSON list.
+        field_count = len(getattr(field_type, "_fields", ()))
+        if not isinstance(value, list) or len(value) != field_count:
+            raise ValueError(
+                f"'{value}' is not a list of {field_count} values for"
+                f" {field_type.__name__} in {context}!"
+            )
         return field_type(*value)
     if get_origin(field_type) is tuple and isinstance(value, list):
         return tuple(value)
