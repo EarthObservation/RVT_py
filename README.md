@@ -17,12 +17,13 @@ Methods currently implemented are:
 * slope gradient,
 * simple local relief model,
 * multi-scale relief model,
+* multi-scale topographic position,
 * sky illumination,
 * sky-view factor (as developed by our team),
 * anisotropic sky-view factor,
-* positive and negative openness,
 * local dominance,
-* multi-scale topographic position,
+* positive and negative openness,
+* enhanced prismatic openness,
 * visualization for archaeological topography (VAT),
 * combined visualization for archaeological topography (Combined VAT).
 * multi-scale topographic position enhanced version 4 (e^4^MSTP).
@@ -42,8 +43,8 @@ The ``rvt`` Python package contains three modules:
 When using the tools, please cite the following:
 
 *   Zakšek, K., Oštir, K., Kokalj, Ž. 2011. Sky-View Factor as a Relief Visualization Technique. Remote Sensing 3: 398-415.
-*   Kokalj, Ž., Zakšek, K., Oštir, K. 2011. Application of Sky-View Factor for the Visualization of Historic Landscape Features in Lidar-Derived Relief Models. Antiquity 85, 327: 263-273.
-*   Kokalj, Ž., Somrak, M. 2019. Why Not a Single Image? Combining Visualizations to Facilitate Fieldwork and On-Screen Mapping. Remote Sensing 11(7): 747.
+*   Kokalj, Žiga, 2025. Standardizing visualization in ancient Maya lidar research: techniques, challenges and recommendations. Archaeological prospection 32, 4: 967-988.
+
 
 
 ## Installation
