@@ -105,10 +105,10 @@
 					"stretch": {"min": 45, "max": 95}
 				},
 				"Local dominance": {
-					"stretch": {"min": 0.55, "max": 0.95},
+					"stretch": {"min": 0.5, "max": 1.8},
 					"ld_min_rad": {"value": 10},
-					"ld_max_rad": {"value": 10},
-					"ld_observer_h": {"value": 16}
+					"ld_max_rad": {"value": 20},
+					"ld_observer_h": {"value": 1.7}
 				}
 			}
 			
